@@ -102,6 +102,21 @@ scrim --session /tmp/s text
 Locators: `role=button:Save`, `label=Email`, `text=Continue`, `css=.foo`, or a `ref` from the
 snapshot such as `e152`.
 
+### Proxies
+
+Every request — the document, each redirect, every subresource and every prefetch — goes through
+`SCRIM_PROXY` when it is set:
+
+```sh
+SCRIM_PROXY=http://127.0.0.1:3128 scrim fetch https://example.com
+```
+
+A `SCRIM_PROXY` value scrim cannot parse is a hard error rather than a silent fall back to a direct
+connection, and `NO_PROXY` is ignored while it is set, so no request can opt out. That makes it the
+transport half of a fail-closed egress boundary: run scrim in a sandbox whose only reachable
+address is that proxy. Without `SCRIM_PROXY`, the conventional `ALL_PROXY`/`HTTPS_PROXY`/
+`HTTP_PROXY` variables are honored, with `NO_PROXY`.
+
 ## Build
 
 Needs a Rust toolchain. On macOS the prebuilt V8 archive requires a 14.0 deployment target:
