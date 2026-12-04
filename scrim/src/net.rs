@@ -665,4 +665,27 @@ mod tests {
         assert!(conventional_proxy_config(None, true).is_err(), "invalid conventional proxy must not fall back to direct");
         assert!(conventional_proxy_config(None, false).unwrap().is_none());
     }
+    #[test]
+    fn prefetch_uses_the_configured_proxy() {
+        let (origin_addr, _) = origin("prefetched");
+        let (proxy_addr, seen_connect) = stub_proxy(true);
+        let net = Net::with_proxy(Some(ureq::Proxy::new(&format!("http://{proxy_addr}")).unwrap()));
+        let url = format!("http://{origin_addr}/asset.js");
+        net.prefetch(url.clone());
+        assert_eq!(net.prefetched_len(&url), Some("prefetched".len()));
+        let response = net.fetch("GET", &url, &[], None).unwrap();
+        assert_eq!(response.text(), "prefetched");
+        assert_eq!(seen_connect.recv().unwrap()[0], format!("CONNECT {origin_addr} HTTP/1.1"));
+    }
+
+    #[test]
+    fn unavailable_proxy_never_falls_back_to_direct_connection() {
+        let (origin_addr, _) = origin("must-not-be-reached");
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let proxy_addr = listener.local_addr().unwrap().to_string();
+        drop(listener); // A closed proxy endpoint; the local origin remains directly reachable.
+        let net = Net::with_proxy(Some(ureq::Proxy::new(&format!("http://{proxy_addr}")).unwrap()));
+        assert!(net.fetch("GET", &format!("http://{origin_addr}/"), &[], None).is_err());
+    }
+
 }
