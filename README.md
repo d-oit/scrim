@@ -111,11 +111,16 @@ Every request — the document, each redirect, every subresource and every prefe
 SCRIM_PROXY=http://127.0.0.1:3128 scrim fetch https://example.com
 ```
 
-A `SCRIM_PROXY` value scrim cannot parse is a hard error rather than a silent fall back to a direct
-connection, and `NO_PROXY` is ignored while it is set, so no request can opt out. That makes it the
-transport half of a fail-closed egress boundary: run scrim in a sandbox whose only reachable
-address is that proxy. Without `SCRIM_PROXY`, the conventional `ALL_PROXY`/`HTTPS_PROXY`/
-`HTTP_PROXY` variables are honored, with `NO_PROXY`.
+A non-empty `SCRIM_PROXY` takes precedence and `NO_PROXY` is ignored while it is set. Invalid or
+non-UTF-8 explicit values are fatal, and proxy credentials are never included in configuration
+errors. Without `SCRIM_PROXY`, conventional proxy variables are honored with `NO_PROXY`; if a
+conventional proxy is configured but cannot be parsed, scrim exits rather than silently connecting
+directly.
+
+ureq tunnels proxied HTTP and HTTPS requests with CONNECT. Configure the proxy to permit CONNECT
+to the destination ports you need (commonly 80 and 443). This is the transport half of an egress
+boundary, not a firewall: run scrim in a sandbox or network namespace that blocks direct outbound
+connections and permits access only to the policy-enforcing proxy.
 
 ## Build
 
