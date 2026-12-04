@@ -190,20 +190,34 @@ enum Pending {
 /// keep `NO_PROXY`, as every other tool does.
 fn proxy_config_from(explicit: Option<&str>, conventional: Option<ureq::Proxy>) -> Result<Option<ureq::Proxy>, String> {
     match explicit.map(str::trim).filter(|s| !s.is_empty()) {
-        Some(raw) => ureq::Proxy::new(raw).map(Some).map_err(|e| format!("SCRIM_PROXY {raw:?}: {e}")),
+        // Never echo the URI or parser detail: proxy URLs commonly contain credentials.
+        Some(raw) => ureq::Proxy::new(raw).map(Some).map_err(|_| "SCRIM_PROXY is not a valid proxy URL".to_string()),
         None => Ok(conventional),
     }
 }
 
-/// This process's proxy, resolved once: `SCRIM_PROXY`, else the conventional variables. A bad
-/// `SCRIM_PROXY` is fatal here rather than a silent direct connection.
+fn conventional_proxy_config(parsed: Option<ureq::Proxy>, configured: bool) -> Result<Option<ureq::Proxy>, String> {
+    match parsed {
+        Some(proxy) => Ok(Some(proxy)),
+        None if configured => Err("A conventional proxy variable is set but invalid; refusing a direct connection".into()),
+        None => Ok(None),
+    }
+}
+
+fn resolve_proxy_env() -> Result<Option<ureq::Proxy>, String> {
+    if let Some(value) = std::env::var_os("SCRIM_PROXY") {
+        let value = value.into_string().map_err(|_| "SCRIM_PROXY must contain valid UTF-8".to_string())?;
+        if !value.trim().is_empty() { return proxy_config_from(Some(&value), None); }
+    }
+    let configured = ["ALL_PROXY", "HTTPS_PROXY", "HTTP_PROXY", "all_proxy", "https_proxy", "http_proxy"]
+        .iter().any(|name| std::env::var_os(name).is_some_and(|v| !v.is_empty()));
+    conventional_proxy_config(ureq::Proxy::try_from_env(), configured)
+}
+
 static PROXY: std::sync::LazyLock<Option<ureq::Proxy>> = std::sync::LazyLock::new(|| {
-    match proxy_config_from(std::env::var("SCRIM_PROXY").ok().as_deref(), ureq::Proxy::try_from_env()) {
+    match resolve_proxy_env() {
         Ok(p) => p,
-        Err(e) => {
-            eprintln!("error: {e}");
-            std::process::exit(2);
-        }
+        Err(e) => { eprintln!("error: {e}"); std::process::exit(2); }
     }
 });
 
@@ -646,6 +660,9 @@ mod tests {
         let explicit = proxy_config_from(Some("http://10.0.0.5:8080/"), None).unwrap().unwrap();
         assert_eq!((explicit.host(), explicit.port()), ("10.0.0.5", 8080));
         assert!(proxy_config_from(Some("10.0.0.5"), None).is_ok(), "the scheme is optional");
-        assert!(proxy_config_from(Some("not a proxy url"), None).is_err(), "a bad SCRIM_PROXY is an error, not a direct connection");
+        let err = proxy_config_from(Some("http://user:secret@not a valid host"), None).unwrap_err();
+        assert!(!err.contains("secret"), "proxy credentials must never appear in errors");
+        assert!(conventional_proxy_config(None, true).is_err(), "invalid conventional proxy must not fall back to direct");
+        assert!(conventional_proxy_config(None, false).unwrap().is_none());
     }
 }
