@@ -44,7 +44,12 @@ const ALIASES: &[(&str, &str)] = &[
 ];
 
 /// Script fallbacks: (script tag, codepoint ranges that trigger it, families).
-const SCRIPTS: &[(&[u8; 4], &[(u32, u32)], &[&str])] = &[
+type ScriptFallback = (
+    &'static [u8; 4],
+    &'static [(u32, u32)],
+    &'static [&'static str],
+);
+const SCRIPTS: &[ScriptFallback] = &[
     (
         b"Hani",
         &[(0x3400, 0x4DBF), (0x4E00, 0x9FFF), (0xF900, 0xFAFF)],
@@ -199,7 +204,7 @@ fn css_families(html: &str) -> BTreeSet<String> {
         while let Some(i) = lower[from..].find(key) {
             let start = from + i + key.len();
             let end = lower[start..]
-                .find(|c| c == ';' || c == '}' || c == '<' || c == '\n')
+                .find([';', '}', '<', '\n'])
                 .map_or(lower.len(), |e| start + e);
             let decl = &lower[start..end.min(start + 400)];
             // In the `font` shorthand the family list follows the size: take what follows the last

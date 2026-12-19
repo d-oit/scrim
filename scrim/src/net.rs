@@ -6,6 +6,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use url::Url;
 
 pub const USER_AGENT: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) scrim/0.1 Safari/537.36";
+type ChunkCallback<'a> = Option<&'a mut dyn FnMut(&[u8])>;
 
 #[derive(Clone, Debug)]
 struct Cookie {
@@ -117,7 +118,7 @@ impl Jar {
                     && !(for_script && c.http_only)
             })
             .collect();
-        v.sort_by(|a, b| b.path.len().cmp(&a.path.len()));
+        v.sort_by_key(|a| std::cmp::Reverse(a.path.len()));
         v.iter()
             .map(|c| format!("{}={}", c.name, c.value))
             .collect::<Vec<_>>()
@@ -492,7 +493,7 @@ impl Net {
         url: &str,
         headers: &[(String, String)],
         body: Option<Vec<u8>>,
-        chunk: Option<&mut dyn FnMut(&[u8])>,
+        chunk: ChunkCallback<'_>,
     ) -> Result<Response, String> {
         let Some(rec) = &self.recorder else {
             return self.fetch_net(method, url, headers, body, chunk);
@@ -532,7 +533,7 @@ impl Net {
         url: &str,
         headers: &[(String, String)],
         body: Option<Vec<u8>>,
-        chunk: Option<&mut dyn FnMut(&[u8])>,
+        chunk: ChunkCallback<'_>,
     ) -> Result<Response, String> {
         if std::env::var_os("SCRIM_NETLOG").is_some() {
             let t = std::time::Instant::now();
@@ -559,7 +560,7 @@ impl Net {
         url: &str,
         headers: &[(String, String)],
         body: Option<Vec<u8>>,
-        chunk: Option<&mut dyn FnMut(&[u8])>,
+        chunk: ChunkCallback<'_>,
     ) -> Result<Response, String> {
         let mut set_cookies: Vec<(String, String)> = vec![];
         let mut url = Url::parse(url).map_err(|e| format!("bad url {url}: {e}"))?;
@@ -709,7 +710,7 @@ fn percent_decode(s: &str) -> Vec<u8> {
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;
     while i < b.len() {
-        if b[i] == b'%' && i + 2 < b.len() + 0 && i + 2 <= b.len() - 1 {
+        if b[i] == b'%' && i + 2 < b.len() {
             if let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
                 out.push(v);
                 i += 3;

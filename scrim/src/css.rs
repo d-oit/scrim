@@ -93,7 +93,7 @@ fn feature(f: &str) -> bool {
     for op in [">=", "<=", ">", "<"] {
         if f.contains(op) {
             let parts: Vec<&str> = f
-                .split(|c| c == '<' || c == '>')
+                .split(['<', '>'])
                 .map(|p| p.trim_start_matches('=').trim())
                 .collect();
             let dim = |name: &str| {
@@ -105,9 +105,9 @@ fn feature(f: &str) -> bool {
                     None
                 }
             };
-            let ops: Vec<&str> = f.matches(|c| c == '<' || c == '>').collect();
+            let ops: Vec<&str> = f.matches(['<', '>']).collect();
             let eqs: Vec<bool> = f
-                .match_indices(|c| c == '<' || c == '>')
+                .match_indices(['<', '>'])
                 .map(|(i, _)| f[i + 1..].starts_with('='))
                 .collect();
             let vals: Vec<Option<f64>> = parts
@@ -269,7 +269,6 @@ fn rules(css: &str, out: &mut Vec<Rule>) {
         if let Some(at) = prelude.strip_prefix('@') {
             let (name, cond) = at
                 .split_once(|c: char| c.is_whitespace() || c == '(')
-                .map(|(n, c)| (n, c))
                 .unwrap_or((at, ""));
             let name = name.to_ascii_lowercase();
             match name.as_str() {

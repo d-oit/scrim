@@ -867,9 +867,7 @@ impl<'a> Page<'a> {
                     }
                 }
                 "url" => {
-                    if Url::parse(&v).is_err() {
-                        return true;
-                    }
+                    return Url::parse(&v).is_err();
                 }
                 _ => {}
             }
@@ -957,11 +955,7 @@ impl<'a> Page<'a> {
                         self.sibs(el).into_iter().find(|&x| self.tag(x) == t) == Some(el)
                     }
                     "last-of-type" => {
-                        self.sibs(el)
-                            .into_iter()
-                            .filter(|&x| self.tag(x) == t)
-                            .last()
-                            == Some(el)
+                        self.sibs(el).into_iter().rfind(|&x| self.tag(x) == t) == Some(el)
                     }
                     "only-of-type" => {
                         self.sibs(el)
