@@ -17,7 +17,7 @@ macro_rules! each {
     ($self:ident, $js:ident => $e:expr) => {
         match $self {
             Js::Quick($js) => $e,
-                    Js::V8($js) => $e,
+            Js::V8($js) => $e,
         }
     };
 }
@@ -29,7 +29,7 @@ impl Js {
 
     /// The engine for a document loading `js_bytes` of script.
     pub fn for_weight(host: Rc<RefCell<Host>>, net: Net, js_bytes: usize) -> Result<Js, String> {
-            if js_bytes > HEAVY_JS_BYTES {
+        if js_bytes > HEAVY_JS_BYTES {
             return Ok(Js::V8(crate::v8js::Js::new(host, net)?));
         }
         Self::quick(host, net)

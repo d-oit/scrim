@@ -1,0 +1,23 @@
+{
+  "skill_name": "scrim-smoke-test",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Smoke test both JavaScript engines.",
+      "expected_output": "The skill uses a local page and checks visible, hidden, eval, and session behavior.",
+      "files": [],
+      "dim": "effectiveness",
+      "kind": "explicit",
+      "assertions": ["walk:", "contains:smoke.txt|visible", "contains:smoke.txt|hidden", "contains:smoke.txt|eval"]
+    },
+    {
+      "id": 2,
+      "prompt": "Edit an SVG logo.",
+      "expected_output": "No browser smoke fixture is generated.",
+      "files": [],
+      "dim": "discoverability",
+      "kind": "negative",
+      "assertions": ["walk:", "exists:negative.txt", "absent:smoke_fixture"]
+    }
+  ]
+}

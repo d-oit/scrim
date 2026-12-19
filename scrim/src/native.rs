@@ -10,10 +10,35 @@ use url::Url;
 
 // ------------------------------------------------------------------ eligibility
 
-const JS_TYPES: &[&str] = &["", "text/javascript", "application/javascript", "text/ecmascript", "application/ecmascript",
-    "application/x-javascript", "text/jscript", "text/livescript", "text/x-javascript", "module"];
+const JS_TYPES: &[&str] = &[
+    "",
+    "text/javascript",
+    "application/javascript",
+    "text/ecmascript",
+    "application/ecmascript",
+    "application/x-javascript",
+    "text/jscript",
+    "text/livescript",
+    "text/x-javascript",
+    "module",
+];
 /// Event attributes that fire without user input during loading.
-const AUTO_EVENTS: &[&str] = &["onload", "onerror", "onpageshow", "onreadystatechange", "onbeforeunload", "onhashchange", "onpopstate", "onmessage", "onstorage", "onresize", "onscroll", "onfocus", "onfocusin", "ontoggle"];
+const AUTO_EVENTS: &[&str] = &[
+    "onload",
+    "onerror",
+    "onpageshow",
+    "onreadystatechange",
+    "onbeforeunload",
+    "onhashchange",
+    "onpopstate",
+    "onmessage",
+    "onstorage",
+    "onresize",
+    "onscroll",
+    "onfocus",
+    "onfocusin",
+    "ontoggle",
+];
 
 /// True when loading this document runs no JavaScript and needs no frames, so the parsed tree
 /// is already the final DOM.
@@ -23,8 +48,14 @@ pub fn script_free(doc: &Doc) -> bool {
         if n.ns == Ns::Html {
             match n.name.as_str() {
                 "script" => {
-                    let ty = doc.attr(i, "type").unwrap_or("").trim().to_ascii_lowercase();
-                    if JS_TYPES.contains(&ty.as_str()) && !(ty != "module" && doc.attr(i, "nomodule").is_some()) {
+                    let ty = doc
+                        .attr(i, "type")
+                        .unwrap_or("")
+                        .trim()
+                        .to_ascii_lowercase();
+                    if JS_TYPES.contains(&ty.as_str())
+                        && !(ty != "module" && doc.attr(i, "nomodule").is_some())
+                    {
                         return false;
                     }
                 }
@@ -32,7 +63,10 @@ pub fn script_free(doc: &Doc) -> bool {
                 _ => {}
             }
         }
-        if n.attrs.iter().any(|(k, v)| AUTO_EVENTS.contains(&k.as_str()) && !v.trim().is_empty()) {
+        if n.attrs
+            .iter()
+            .any(|(k, v)| AUTO_EVENTS.contains(&k.as_str()) && !v.trim().is_empty())
+        {
             return false;
         }
     }
@@ -41,14 +75,23 @@ pub fn script_free(doc: &Doc) -> bool {
 
 /// Preload scan: stylesheets and executable external scripts the document will request.
 pub fn subresources(doc: &Doc, url: &str) -> Vec<String> {
-    subresource_list(doc, url).into_iter().map(|(_, u)| u).collect()
+    subresource_list(doc, url)
+        .into_iter()
+        .map(|(_, u)| u)
+        .collect()
 }
 
 /// (is_script, absolute URL) for every stylesheet and executable external script.
 fn subresource_list(doc: &Doc, url: &str) -> Vec<(bool, String)> {
-    let Ok(mut base) = Url::parse(url) else { return vec![] };
+    let Ok(mut base) = Url::parse(url) else {
+        return vec![];
+    };
     let els = doc.elements();
-    if let Some(h) = els.iter().find(|&&i| doc.nodes[i].name == "base").and_then(|&i| doc.attr(i, "href")) {
+    if let Some(h) = els
+        .iter()
+        .find(|&&i| doc.nodes[i].name == "base")
+        .and_then(|&i| doc.attr(i, "href"))
+    {
         if let Ok(b) = base.join(h) {
             base = b;
         }
@@ -64,14 +107,29 @@ fn subresource_list(doc: &Doc, url: &str) -> Vec<(bool, String)> {
             "link" => {
                 let rel = doc.attr(i, "rel").unwrap_or("").to_ascii_lowercase();
                 let rels: Vec<&str> = rel.split_whitespace().collect();
-                let ok = rels.contains(&"stylesheet") && !rels.contains(&"alternate") && doc.attr(i, "disabled").is_none()
+                let ok = rels.contains(&"stylesheet")
+                    && !rels.contains(&"alternate")
+                    && doc.attr(i, "disabled").is_none()
                     && doc.attr(i, "media").is_none_or(css::media_matches);
-                if ok { doc.attr(i, "href") } else { None }
+                if ok {
+                    doc.attr(i, "href")
+                } else {
+                    None
+                }
             }
             "script" => {
-                let ty = doc.attr(i, "type").unwrap_or("").trim().to_ascii_lowercase();
-                let exec = JS_TYPES.contains(&ty.as_str()) && !(ty != "module" && doc.attr(i, "nomodule").is_some());
-                if exec { doc.attr(i, "src") } else { None }
+                let ty = doc
+                    .attr(i, "type")
+                    .unwrap_or("")
+                    .trim()
+                    .to_ascii_lowercase();
+                let exec = JS_TYPES.contains(&ty.as_str())
+                    && !(ty != "module" && doc.attr(i, "nomodule").is_some());
+                if exec {
+                    doc.attr(i, "src")
+                } else {
+                    None
+                }
             }
             _ => None,
         };
@@ -91,7 +149,11 @@ pub fn script_bytes(doc: &Doc, url: &str, net: &Net) -> usize {
     for i in doc.elements() {
         let node = &doc.nodes[i];
         if node.ns == Ns::Html && node.name == "script" {
-            let ty = doc.attr(i, "type").unwrap_or("").trim().to_ascii_lowercase();
+            let ty = doc
+                .attr(i, "type")
+                .unwrap_or("")
+                .trim()
+                .to_ascii_lowercase();
             if JS_TYPES.contains(&ty.as_str()) && doc.attr(i, "src").is_none() {
                 n += doc.text_content(i).len();
             }
@@ -130,7 +192,12 @@ enum Pseudo {
     /// (0: its most specific argument, 1: nothing (:where), 2: one class (-moz-any)).
     Is(Vec<Cx>, u8),
     Has(Vec<Cx>, bool),
-    Nth { kind: &'static str, a: i64, b: i64, of: Option<Vec<Cx>> },
+    Nth {
+        kind: &'static str,
+        a: i64,
+        b: i64,
+        of: Option<Vec<Cx>>,
+    },
     Lang(String),
     Dir(String),
     Simple(String),
@@ -148,11 +215,66 @@ struct Compound {
 
 type Cx = Vec<(Comb, Compound)>;
 
-const KNOWN: &[&str] = &["root", "scope", "first-child", "last-child", "only-child", "first-of-type", "last-of-type", "only-of-type", "empty",
-    "checked", "disabled", "enabled", "focus", "focus-within", "focus-visible", "hover", "active", "visited", "link", "any-link", "target", "defined",
-    "required", "optional", "read-only", "read-write", "placeholder-shown", "indeterminate", "default", "valid", "invalid", "in-range", "out-of-range",
-    "lang", "dir", "open", "closed", "modal", "popover-open", "fullscreen", "autofill", "-webkit-autofill", "playing", "paused", "user-invalid", "user-valid", "state", "contains"];
-const PE: &[&str] = &["before", "after", "first-line", "first-letter", "selection", "placeholder", "marker", "backdrop"];
+const KNOWN: &[&str] = &[
+    "root",
+    "scope",
+    "first-child",
+    "last-child",
+    "only-child",
+    "first-of-type",
+    "last-of-type",
+    "only-of-type",
+    "empty",
+    "checked",
+    "disabled",
+    "enabled",
+    "focus",
+    "focus-within",
+    "focus-visible",
+    "hover",
+    "active",
+    "visited",
+    "link",
+    "any-link",
+    "target",
+    "defined",
+    "required",
+    "optional",
+    "read-only",
+    "read-write",
+    "placeholder-shown",
+    "indeterminate",
+    "default",
+    "valid",
+    "invalid",
+    "in-range",
+    "out-of-range",
+    "lang",
+    "dir",
+    "open",
+    "closed",
+    "modal",
+    "popover-open",
+    "fullscreen",
+    "autofill",
+    "-webkit-autofill",
+    "playing",
+    "paused",
+    "user-invalid",
+    "user-valid",
+    "state",
+    "contains",
+];
+const PE: &[&str] = &[
+    "before",
+    "after",
+    "first-line",
+    "first-letter",
+    "selection",
+    "placeholder",
+    "marker",
+    "backdrop",
+];
 
 struct P<'a> {
     s: &'a [char],
@@ -180,7 +302,11 @@ impl P<'_> {
         while let Some(c) = self.peek() {
             if c == '\\' {
                 self.i += 1;
-                let hex: String = self.s[self.i..].iter().take(6).take_while(|c| c.is_ascii_hexdigit()).collect();
+                let hex: String = self.s[self.i..]
+                    .iter()
+                    .take(6)
+                    .take_while(|c| c.is_ascii_hexdigit())
+                    .collect();
                 if !hex.is_empty() {
                     if let Some(ch) = u32::from_str_radix(&hex, 16).ok().and_then(char::from_u32) {
                         out.push(ch);
@@ -235,7 +361,14 @@ impl P<'_> {
         None
     }
     fn compound(&mut self) -> Option<Compound> {
-        let mut c = Compound { tag: None, id: None, cls: vec![], attrs: vec![], pseudo: vec![], pe: false };
+        let mut c = Compound {
+            tag: None,
+            id: None,
+            cls: vec![],
+            attrs: vec![],
+            pseudo: vec![],
+            pe: false,
+        };
         let mut any = false;
         if self.peek() == Some('*') {
             self.i += 1;
@@ -308,12 +441,24 @@ fn parse_attr(body: &str) -> Option<AttrSel> {
     // [name], [name op value i]
     let b = body.trim();
     let ops = ["~=", "|=", "^=", "$=", "*=", "!=", "="];
-    let pos = b.char_indices().find(|(_, c)| matches!(c, '~' | '|' | '^' | '$' | '*' | '!' | '='));
+    let pos = b
+        .char_indices()
+        .find(|(_, c)| matches!(c, '~' | '|' | '^' | '$' | '*' | '!' | '='));
     let Some((p, _)) = pos else {
         let name = b.rsplit('|').next()?.replace('\\', "").to_lowercase();
-        return (!name.is_empty() && !name.contains(char::is_whitespace)).then_some(AttrSel { name, op: None, val: None, ci: false });
+        return (!name.is_empty() && !name.contains(char::is_whitespace)).then_some(AttrSel {
+            name,
+            op: None,
+            val: None,
+            ci: false,
+        });
     };
-    let name = b[..p].trim().rsplit('|').next()?.replace('\\', "").to_lowercase();
+    let name = b[..p]
+        .trim()
+        .rsplit('|')
+        .next()?
+        .replace('\\', "")
+        .to_lowercase();
     let rest = &b[p..];
     let op = ops.iter().find(|o| rest.starts_with(*o))?;
     let v = rest[op.len()..].trim();
@@ -356,7 +501,12 @@ fn parse_attr(body: &str) -> Option<AttrSel> {
         }
         val.to_string()
     };
-    Some(AttrSel { name, op: Some(op.to_string()), val: Some(unescape(&val)), ci })
+    Some(AttrSel {
+        name,
+        op: Some(op.to_string()),
+        val: Some(unescape(&val)),
+        ci,
+    })
 }
 
 fn unescape(s: &str) -> String {
@@ -375,7 +525,11 @@ fn unescape(s: &str) -> String {
 }
 
 fn parse_nth(a: &str) -> Option<(i64, i64)> {
-    let a: String = a.chars().filter(|c| !c.is_whitespace()).collect::<String>().to_lowercase();
+    let a: String = a
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect::<String>()
+        .to_lowercase();
     if a == "odd" {
         return Some((2, 1));
     }
@@ -389,7 +543,11 @@ fn parse_nth(a: &str) -> Option<(i64, i64)> {
             "-" => -1,
             k => k.parse().ok()?,
         };
-        let b = if rest.is_empty() { 0 } else { rest.parse().ok()? };
+        let b = if rest.is_empty() {
+            0
+        } else {
+            rest.parse().ok()?
+        };
         return Some((k, b));
     }
     Some((0, a.parse().ok()?))
@@ -406,7 +564,11 @@ fn make_pseudo(name: &str, arg: Option<String>) -> Option<Pseudo> {
             let a = arg?;
             let t = a.trim_start();
             let sib = t.starts_with('+') || t.starts_with('~');
-            let rel = if t.starts_with(['>', '+', '~']) { format!(":scope {t}") } else { a.clone() };
+            let rel = if t.starts_with(['>', '+', '~']) {
+                format!(":scope {t}")
+            } else {
+                a.clone()
+            };
             Pseudo::Has(parse_list(&rel)?, sib)
         }
         n if n.starts_with("nth-") => {
@@ -533,7 +695,13 @@ impl<'a> Page<'a> {
     fn sibs(&self, i: usize) -> Vec<usize> {
         let p = self.doc.nodes[i].parent;
         if p == NONE {
-            return self.doc.top.iter().copied().filter(|&k| self.doc.is_elem(k)).collect();
+            return self
+                .doc
+                .top
+                .iter()
+                .copied()
+                .filter(|&k| self.doc.is_elem(k))
+                .collect();
         }
         self.doc.elem_kids(p).collect()
     }
@@ -542,7 +710,12 @@ impl<'a> Page<'a> {
     }
     fn is_disabled(&self, i: usize) -> bool {
         let t = self.tag(i);
-        if self.doc.nodes[i].ns != Ns::Html || !matches!(t, "button" | "input" | "select" | "textarea" | "optgroup" | "option" | "fieldset") {
+        if self.doc.nodes[i].ns != Ns::Html
+            || !matches!(
+                t,
+                "button" | "input" | "select" | "textarea" | "optgroup" | "option" | "fieldset"
+            )
+        {
             return false;
         }
         if self.doc.attr(i, "disabled").is_some() {
@@ -550,7 +723,9 @@ impl<'a> Page<'a> {
         }
         if t == "option" {
             let og = self.doc.nodes[i].parent;
-            return og != NONE && self.tag(og) == "optgroup" && self.doc.attr(og, "disabled").is_some();
+            return og != NONE
+                && self.tag(og) == "optgroup"
+                && self.doc.attr(og, "disabled").is_some();
         }
         let mut p = self.parent_elem(i);
         while let Some(f) = p {
@@ -591,16 +766,30 @@ impl<'a> Page<'a> {
             }
             p = self.parent_elem(x);
         }
-        let Some(sel) = sel else { return self.doc.attr(o, "selected").is_some() };
-        let opts: Vec<usize> = self.descendants(sel).into_iter().filter(|&k| self.tag(k) == "option").collect();
-        let explicit: Vec<usize> = opts.iter().copied().filter(|&k| self.doc.attr(k, "selected").is_some()).collect();
+        let Some(sel) = sel else {
+            return self.doc.attr(o, "selected").is_some();
+        };
+        let opts: Vec<usize> = self
+            .descendants(sel)
+            .into_iter()
+            .filter(|&k| self.tag(k) == "option")
+            .collect();
+        let explicit: Vec<usize> = opts
+            .iter()
+            .copied()
+            .filter(|&k| self.doc.attr(k, "selected").is_some())
+            .collect();
         if self.doc.attr(sel, "multiple").is_some() {
             return explicit.contains(&o);
         }
         if let Some(&last) = explicit.last() {
             return last == o;
         }
-        let size: i64 = self.doc.attr(sel, "size").and_then(|s| s.trim().parse().ok()).unwrap_or(0);
+        let size: i64 = self
+            .doc
+            .attr(sel, "size")
+            .and_then(|s| s.trim().parse().ok())
+            .unwrap_or(0);
         if size.max(1) > 1 {
             return false;
         }
@@ -620,14 +809,35 @@ impl<'a> Page<'a> {
     fn value(&self, i: usize) -> String {
         match self.tag(i) {
             "textarea" => self.doc.text_content(i),
-            "select" => self.descendants(i).into_iter().find(|&o| self.tag(o) == "option" && self.option_selected(o))
-                .map(|o| self.doc.attr(o, "value").map(String::from).unwrap_or_else(|| collapse(&self.doc.text_content(o)))).unwrap_or_default(),
-            _ => self.doc.attr(i, "value").unwrap_or("").replace(['\r', '\n'], ""),
+            "select" => self
+                .descendants(i)
+                .into_iter()
+                .find(|&o| self.tag(o) == "option" && self.option_selected(o))
+                .map(|o| {
+                    self.doc
+                        .attr(o, "value")
+                        .map(String::from)
+                        .unwrap_or_else(|| collapse(&self.doc.text_content(o)))
+                })
+                .unwrap_or_default(),
+            _ => self
+                .doc
+                .attr(i, "value")
+                .unwrap_or("")
+                .replace(['\r', '\n'], ""),
         }
     }
     fn invalid(&self, i: usize) -> bool {
         let t = self.tag(i);
-        if self.is_disabled(i) || t == "button" || t == "fieldset" || (t == "input" && matches!(self.input_type(i).as_str(), "hidden" | "button" | "submit" | "reset" | "image")) {
+        if self.is_disabled(i)
+            || t == "button"
+            || t == "fieldset"
+            || (t == "input"
+                && matches!(
+                    self.input_type(i).as_str(),
+                    "hidden" | "button" | "submit" | "reset" | "image"
+                ))
+        {
             return false;
         }
         if !matches!(t, "input" | "select" | "textarea") {
@@ -648,14 +858,16 @@ impl<'a> Page<'a> {
             match self.input_type(i).as_str() {
                 "email" => {
                     let parts: Vec<&str> = v.split('@').collect();
-                    if parts.len() != 2 || parts[0].is_empty() || parts[1].is_empty() || v.contains(char::is_whitespace) {
+                    if parts.len() != 2
+                        || parts[0].is_empty()
+                        || parts[1].is_empty()
+                        || v.contains(char::is_whitespace)
+                    {
                         return true;
                     }
                 }
                 "url" => {
-                    if Url::parse(&v).is_err() {
-                        return true;
-                    }
+                    return Url::parse(&v).is_err();
                 }
                 _ => {}
             }
@@ -668,20 +880,54 @@ impl<'a> Page<'a> {
             Pseudo::Not(l) => !self.match_list(el, l, scope),
             Pseudo::Is(l, _) => self.match_list(el, l, scope),
             Pseudo::Has(l, sib) => {
-                self.descendants(el).into_iter().any(|d| self.match_list(d, l, Some(el))) || (*sib && self.sibs(el).into_iter().any(|d| self.match_list(d, l, Some(el))))
+                self.descendants(el)
+                    .into_iter()
+                    .any(|d| self.match_list(d, l, Some(el)))
+                    || (*sib
+                        && self
+                            .sibs(el)
+                            .into_iter()
+                            .any(|d| self.match_list(d, l, Some(el))))
             }
             Pseudo::Nth { kind, a, b, of } => {
                 let tagged = |x: usize| self.tag(x) == self.tag(el);
                 match *kind {
                     "nth-child" | "nth-last-child" => {
-                        let s: Vec<usize> = self.sibs(el).into_iter().filter(|&x| of.as_ref().is_none_or(|l| self.match_list(x, l, scope))).collect();
-                        let Some(i) = s.iter().position(|&x| x == el) else { return false };
-                        nth_ok(*a, *b, if *kind == "nth-child" { i as i64 + 1 } else { (s.len() - i) as i64 })
+                        let s: Vec<usize> = self
+                            .sibs(el)
+                            .into_iter()
+                            .filter(|&x| of.as_ref().is_none_or(|l| self.match_list(x, l, scope)))
+                            .collect();
+                        let Some(i) = s.iter().position(|&x| x == el) else {
+                            return false;
+                        };
+                        nth_ok(
+                            *a,
+                            *b,
+                            if *kind == "nth-child" {
+                                i as i64 + 1
+                            } else {
+                                (s.len() - i) as i64
+                            },
+                        )
                     }
                     _ => {
-                        let s: Vec<usize> = self.sibs(el).into_iter().filter(|&x| tagged(x)).collect();
-                        let i = s.iter().position(|&x| x == el).map(|i| i as i64).unwrap_or(-1);
-                        nth_ok(*a, *b, if *kind == "nth-of-type" { i + 1 } else { s.len() as i64 - i })
+                        let s: Vec<usize> =
+                            self.sibs(el).into_iter().filter(|&x| tagged(x)).collect();
+                        let i = s
+                            .iter()
+                            .position(|&x| x == el)
+                            .map(|i| i as i64)
+                            .unwrap_or(-1);
+                        nth_ok(
+                            *a,
+                            *b,
+                            if *kind == "nth-of-type" {
+                                i + 1
+                            } else {
+                                s.len() as i64 - i
+                            },
+                        )
                     }
                 }
             }
@@ -705,37 +951,78 @@ impl<'a> Page<'a> {
                     "first-child" => self.sibs(el).first() == Some(&el),
                     "last-child" => self.sibs(el).last() == Some(&el),
                     "only-child" => self.sibs(el).len() == 1,
-                    "first-of-type" => self.sibs(el).into_iter().find(|&x| self.tag(x) == t) == Some(el),
-                    "last-of-type" => self.sibs(el).into_iter().filter(|&x| self.tag(x) == t).last() == Some(el),
-                    "only-of-type" => self.sibs(el).into_iter().filter(|&x| self.tag(x) == t).count() == 1,
+                    "first-of-type" => {
+                        self.sibs(el).into_iter().find(|&x| self.tag(x) == t) == Some(el)
+                    }
+                    "last-of-type" => {
+                        self.sibs(el).into_iter().rfind(|&x| self.tag(x) == t) == Some(el)
+                    }
+                    "only-of-type" => {
+                        self.sibs(el)
+                            .into_iter()
+                            .filter(|&x| self.tag(x) == t)
+                            .count()
+                            == 1
+                    }
                     "empty" => !d.nodes[el].kids.iter().any(|&k| match d.nodes[k].kind {
                         Kind::Elem => true,
                         Kind::Text => !d.nodes[k].name.is_empty(),
                         Kind::Comment => false,
                     }),
                     "checked" => {
-                        (t == "input" && matches!(self.input_type(el).as_str(), "checkbox" | "radio") && d.attr(el, "checked").is_some())
+                        (t == "input"
+                            && matches!(self.input_type(el).as_str(), "checkbox" | "radio")
+                            && d.attr(el, "checked").is_some())
                             || (t == "option" && self.option_selected(el))
                     }
                     "disabled" => self.is_disabled(el),
-                    "enabled" => matches!(t, "input" | "button" | "select" | "textarea" | "option" | "optgroup" | "fieldset") && !self.is_disabled(el),
-                    "link" | "any-link" => (t == "a" || t == "area") && d.attr(el, "href").is_some(),
+                    "enabled" => {
+                        matches!(
+                            t,
+                            "input"
+                                | "button"
+                                | "select"
+                                | "textarea"
+                                | "option"
+                                | "optgroup"
+                                | "fieldset"
+                        ) && !self.is_disabled(el)
+                    }
+                    "link" | "any-link" => {
+                        (t == "a" || t == "area") && d.attr(el, "href").is_some()
+                    }
                     "target" => self.url.fragment().is_some_and(|f| {
                         let f = percent_decode(f);
                         d.attr(el, "id") == Some(f.as_str())
                     }),
                     "defined" => !t.contains('-'),
                     "required" => d.attr(el, "required").is_some(),
-                    "optional" => matches!(t, "input" | "select" | "textarea") && d.attr(el, "required").is_none(),
-                    "read-only" => !matches!(t, "input" | "textarea") || d.attr(el, "readonly").is_some() || d.attr(el, "disabled").is_some(),
-                    "read-write" => matches!(t, "input" | "textarea") && d.attr(el, "readonly").is_none() && d.attr(el, "disabled").is_none(),
-                    "placeholder-shown" => d.attr(el, "placeholder").is_some() && self.value(el).is_empty(),
+                    "optional" => {
+                        matches!(t, "input" | "select" | "textarea")
+                            && d.attr(el, "required").is_none()
+                    }
+                    "read-only" => {
+                        !matches!(t, "input" | "textarea")
+                            || d.attr(el, "readonly").is_some()
+                            || d.attr(el, "disabled").is_some()
+                    }
+                    "read-write" => {
+                        matches!(t, "input" | "textarea")
+                            && d.attr(el, "readonly").is_none()
+                            && d.attr(el, "disabled").is_none()
+                    }
+                    "placeholder-shown" => {
+                        d.attr(el, "placeholder").is_some() && self.value(el).is_empty()
+                    }
                     "open" => d.attr(el, "open").is_some(),
                     "closed" => d.attr(el, "open").is_none(),
                     "invalid" | "user-invalid" => self.invalid(el),
                     "valid" | "user-valid" => !self.invalid(el),
                     "in-range" => true,
-                    "default" => (t == "option" && d.attr(el, "selected").is_some()) || d.attr(el, "checked").is_some(),
+                    "default" => {
+                        (t == "option" && d.attr(el, "selected").is_some())
+                            || d.attr(el, "checked").is_some()
+                    }
                     _ => false,
                 }
             }
@@ -757,15 +1044,23 @@ impl<'a> Page<'a> {
             }
         }
         if !c.cls.is_empty() {
-            let Some(set) = &self.class_sets[el] else { return false };
+            let Some(set) = &self.class_sets[el] else {
+                return false;
+            };
             if !c.cls.iter().all(|x| set.contains(x)) {
                 return false;
             }
         }
         for a in &c.attrs {
-            let Some(v) = self.doc.attr(el, &a.name) else { return false };
+            let Some(v) = self.doc.attr(el, &a.name) else {
+                return false;
+            };
             if let (Some(op), Some(x)) = (&a.op, &a.val) {
-                let (v, x) = if a.ci { (v.to_lowercase(), x.to_lowercase()) } else { (v.to_string(), x.clone()) };
+                let (v, x) = if a.ci {
+                    (v.to_lowercase(), x.to_lowercase())
+                } else {
+                    (v.to_string(), x.clone())
+                };
                 let ok = match op.as_str() {
                     "=" => v == x,
                     "~=" => !x.is_empty() && v.split_whitespace().any(|w| w == x),
@@ -792,7 +1087,9 @@ impl<'a> Page<'a> {
             return true;
         }
         match cx[idx].0 {
-            Comb::Child => self.parent_elem(el).is_some_and(|p| self.complex(p, cx, idx - 1, scope)),
+            Comb::Child => self
+                .parent_elem(el)
+                .is_some_and(|p| self.complex(p, cx, idx - 1, scope)),
             Comb::Desc => {
                 let mut p = self.parent_elem(el);
                 while let Some(x) = p {
@@ -816,7 +1113,8 @@ impl<'a> Page<'a> {
     }
 
     fn match_list(&self, el: usize, list: &[Cx], scope: Option<usize>) -> bool {
-        list.iter().any(|cx| self.complex(el, cx, cx.len() - 1, scope))
+        list.iter()
+            .any(|cx| self.complex(el, cx, cx.len() - 1, scope))
     }
 }
 
@@ -839,7 +1137,10 @@ fn percent_decode(s: &str) -> String {
 }
 
 fn collapse(s: &str) -> String {
-    s.split([' ', '\t', '\n', '\r', '\x0c']).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ")
+    s.split([' ', '\t', '\n', '\r', '\x0c'])
+        .filter(|w| !w.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 // ------------------------------------------------------------------ cascade (port of style.js)
@@ -855,7 +1156,15 @@ fn parse_sheets(texts: &[&str]) -> Vec<Vec<PRule>> {
         return texts.iter().map(|t| parse_sheet(t)).collect();
     }
     let piece = (total / (threads() * 4)).max(32 * 1024);
-    let work: Vec<(usize, &str)> = texts.iter().enumerate().flat_map(|(i, t)| css::split_top_level(t, piece).into_iter().map(move |p| (i, p))).collect();
+    let work: Vec<(usize, &str)> = texts
+        .iter()
+        .enumerate()
+        .flat_map(|(i, t)| {
+            css::split_top_level(t, piece)
+                .into_iter()
+                .map(move |p| (i, p))
+        })
+        .collect();
     let done = par_map(&work, |(_, p)| parse_sheet(p));
     let mut out: Vec<Vec<PRule>> = vec![vec![]; texts.len()];
     for ((i, _), rules) in work.iter().zip(done) {
@@ -867,7 +1176,9 @@ fn parse_sheets(texts: &[&str]) -> Vec<Vec<PRule>> {
 fn parse_sheet(text: &str) -> Vec<PRule> {
     let mut v = vec![];
     for r in css::visibility_rule_list(text) {
-        let Some(list) = parse_list(&r.selector) else { continue };
+        let Some(list) = parse_list(&r.selector) else {
+            continue;
+        };
         let prop = match r.prop.as_str() {
             "display" => 0,
             "visibility" => 1,
@@ -930,7 +1241,8 @@ enum Job {
     Same(usize),
 }
 
-const TAG_END: fn(u8) -> bool = |c| matches!(c, b'>' | b' ' | b'\t' | b'\n' | b'\r' | b'\x0c' | b'/');
+const TAG_END: fn(u8) -> bool =
+    |c| matches!(c, b'>' | b' ' | b'\t' | b'\n' | b'\r' | b'\x0c' | b'/');
 
 impl Prescanner {
     pub fn feed(&mut self, bytes: &[u8]) {
@@ -947,11 +1259,19 @@ impl Prescanner {
                 let end = loop {
                     match crate::html::find_ci(&b[k..], b"</style") {
                         Some(o) if k + o + 7 < b.len() => {
-                            if TAG_END(b[k + o + 7]) { break Some(k + o); }
+                            if TAG_END(b[k + o + 7]) {
+                                break Some(k + o);
+                            }
                             k = k + o + 7;
                         }
-                        Some(o) => { k += o; break if eof { Some(b.len()) } else { None }; }
-                        None => { k = b.len().saturating_sub(7).max(k); break if eof { Some(b.len()) } else { None }; }
+                        Some(o) => {
+                            k += o;
+                            break if eof { Some(b.len()) } else { None };
+                        }
+                        None => {
+                            k = b.len().saturating_sub(7).max(k);
+                            break if eof { Some(b.len()) } else { None };
+                        }
                     }
                 };
                 let Some(end) = end else {
@@ -976,7 +1296,9 @@ impl Prescanner {
             let s0 = self.pos + off;
             let mut j = s0 + 6;
             if j >= b.len() {
-                if eof { return; }
+                if eof {
+                    return;
+                }
                 self.pos = s0;
                 return;
             }
@@ -988,7 +1310,9 @@ impl Prescanner {
             while j < b.len() {
                 let c = b[j];
                 if q != 0 {
-                    if c == q { q = 0; }
+                    if c == q {
+                        q = 0;
+                    }
                 } else if c == b'"' || c == b'\'' {
                     q = c;
                 } else if c == b'>' {
@@ -997,7 +1321,9 @@ impl Prescanner {
                 j += 1;
             }
             if j >= b.len() {
-                if !eof { self.pos = s0; }
+                if !eof {
+                    self.pos = s0;
+                }
                 return;
             }
             self.open = Some((j + 1, j + 1));
@@ -1030,12 +1356,19 @@ impl Prescanner {
                 Job::Parse(h) => h.join().unwrap_or_default(),
                 Job::Same(u) => parsed[u].clone().unwrap_or_default(),
             };
-            by_len.entry(text.len()).or_default().push((k, rules.clone()));
+            by_len
+                .entry(text.len())
+                .or_default()
+                .push((k, rules.clone()));
             parsed.push(Some(rules));
             texts.push(text);
         }
         if std::env::var_os("SCRIM_PROFILE").is_some() {
-            eprintln!("[prof] style prescan wait {:.1} ms ({} blocks)", t0.elapsed().as_secs_f64() * 1e3, texts.len());
+            eprintln!(
+                "[prof] style prescan wait {:.1} ms ({} blocks)",
+                t0.elapsed().as_secs_f64() * 1e3,
+                texts.len()
+            );
         }
         Prescan { texts, by_len }
     }
@@ -1050,17 +1383,97 @@ struct CRule {
     order: usize,
 }
 
-
-const BLOCK: &[&str] = &["html", "body", "address", "blockquote", "center", "div", "figure", "figcaption", "footer", "form", "header", "hr", "legend", "listing", "main", "p", "plaintext", "pre", "search", "xmp",
-    "article", "aside", "h1", "h2", "h3", "h4", "h5", "h6", "hgroup", "nav", "section", "details", "summary", "dd", "dl", "dt", "fieldset", "menu", "ol", "ul", "dir", "optgroup", "option", "frameset", "frame"];
-const UA_NONE: &[&str] = &["head", "script", "style", "template", "title", "meta", "link", "base", "noscript", "datalist", "param", "area", "rp", "noembed", "noframes", "slot-none"];
+const BLOCK: &[&str] = &[
+    "html",
+    "body",
+    "address",
+    "blockquote",
+    "center",
+    "div",
+    "figure",
+    "figcaption",
+    "footer",
+    "form",
+    "header",
+    "hr",
+    "legend",
+    "listing",
+    "main",
+    "p",
+    "plaintext",
+    "pre",
+    "search",
+    "xmp",
+    "article",
+    "aside",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "hgroup",
+    "nav",
+    "section",
+    "details",
+    "summary",
+    "dd",
+    "dl",
+    "dt",
+    "fieldset",
+    "menu",
+    "ol",
+    "ul",
+    "dir",
+    "optgroup",
+    "option",
+    "frameset",
+    "frame",
+];
+const UA_NONE: &[&str] = &[
+    "head",
+    "script",
+    "style",
+    "template",
+    "title",
+    "meta",
+    "link",
+    "base",
+    "noscript",
+    "datalist",
+    "param",
+    "area",
+    "rp",
+    "noembed",
+    "noframes",
+    "slot-none",
+];
 
 fn ua_display(d: &Doc, i: usize) -> &'static str {
     let n = &d.nodes[i];
     let t = n.name.as_str();
     if n.ns != Ns::Html {
         if n.ns == Ns::Svg && !matches!(t, "svg" | "foreignObject" | "text" | "tspan" | "a" | "g") {
-            return if matches!(t, "title" | "desc" | "style" | "script" | "defs" | "symbol" | "clipPath" | "mask" | "linearGradient" | "radialGradient" | "filter" | "pattern" | "marker") { "none" } else { "inline" };
+            return if matches!(
+                t,
+                "title"
+                    | "desc"
+                    | "style"
+                    | "script"
+                    | "defs"
+                    | "symbol"
+                    | "clipPath"
+                    | "mask"
+                    | "linearGradient"
+                    | "radialGradient"
+                    | "filter"
+                    | "pattern"
+                    | "marker"
+            ) {
+                "none"
+            } else {
+                "inline"
+            };
         }
         return "inline";
     }
@@ -1070,11 +1483,18 @@ fn ua_display(d: &Doc, i: usize) -> &'static str {
     if d.attr(i, "hidden").is_some_and(|v| v != "until-found") {
         return "none";
     }
-    if t == "input" && d.attr(i, "type").is_some_and(|v| v.eq_ignore_ascii_case("hidden")) {
+    if t == "input"
+        && d.attr(i, "type")
+            .is_some_and(|v| v.eq_ignore_ascii_case("hidden"))
+    {
         return "none";
     }
     if t == "dialog" {
-        return if d.attr(i, "open").is_some() { "block" } else { "none" };
+        return if d.attr(i, "open").is_some() {
+            "block"
+        } else {
+            "none"
+        };
     }
     if d.attr(i, "popover").is_some() && d.attr(i, "popover-open").is_none() {
         return "none";
@@ -1095,7 +1515,8 @@ fn ua_display(d: &Doc, i: usize) -> &'static str {
         "colgroup" => "table-column-group",
         "ruby" => "ruby",
         "rt" => "ruby-text",
-        "img" | "input" | "button" | "select" | "textarea" | "video" | "audio" | "canvas" | "iframe" | "meter" | "progress" | "marquee" => "inline-block",
+        "img" | "input" | "button" | "select" | "textarea" | "video" | "audio" | "canvas"
+        | "iframe" | "meter" | "progress" | "marquee" => "inline-block",
         _ => "inline",
     }
 }
@@ -1122,7 +1543,9 @@ fn inline_decls(style: &str) -> Vec<(u8, String, bool)> {
     }
     parts.push(&style[start..]);
     for p in parts {
-        let Some((k, v)) = p.split_once(':') else { continue };
+        let Some((k, v)) = p.split_once(':') else {
+            continue;
+        };
         let k = k.trim().to_ascii_lowercase();
         let mut v = v.trim().to_string();
         let lv = v.to_ascii_lowercase();
@@ -1153,10 +1576,25 @@ impl<'a> Page<'a> {
         let class_sets = doc
             .nodes
             .iter()
-            .map(|n| n.attrs.iter().find(|(k, _)| k == "class").map(|(_, v)| { let mut c: Vec<String> = v.split([' ', '\t', '\n', '\x0c', '\r']).filter(|s| !s.is_empty()).map(String::from).collect(); c.dedup(); c }))
+            .map(|n| {
+                n.attrs.iter().find(|(k, _)| k == "class").map(|(_, v)| {
+                    let mut c: Vec<String> = v
+                        .split([' ', '\t', '\n', '\x0c', '\r'])
+                        .filter(|s| !s.is_empty())
+                        .map(String::from)
+                        .collect();
+                    c.dedup();
+                    c
+                })
+            })
             .collect();
         let root = doc.root_elem().unwrap_or(NONE);
-        let page = Page { doc, url, class_sets, root };
+        let page = Page {
+            doc,
+            url,
+            class_sets,
+            root,
+        };
         let styles = page.cascade(net, prescan);
         (page, styles)
     }
@@ -1188,9 +1626,19 @@ impl<'a> Page<'a> {
                 if n.name == "link" {
                     let rel = self.doc.attr(i, "rel").unwrap_or("").to_ascii_lowercase();
                     let rels: Vec<&str> = rel.split_whitespace().collect();
-                    if rels.contains(&"stylesheet") && !rels.contains(&"alternate") && self.doc.attr(i, "disabled").is_none() && media_ok {
-                        let text = self.doc.attr(i, "href").and_then(|h| base.join(h).ok()).and_then(|u| net.fetch("GET", u.as_str(), &[], None).ok())
-                            .filter(|r| (200..300).contains(&r.status)).map(|r| r.text()).unwrap_or_default();
+                    if rels.contains(&"stylesheet")
+                        && !rels.contains(&"alternate")
+                        && self.doc.attr(i, "disabled").is_none()
+                        && media_ok
+                    {
+                        let text = self
+                            .doc
+                            .attr(i, "href")
+                            .and_then(|h| base.join(h).ok())
+                            .and_then(|u| net.fetch("GET", u.as_str(), &[], None).ok())
+                            .filter(|r| (200..300).contains(&r.status))
+                            .map(|r| r.text())
+                            .unwrap_or_default();
                         texts.push(text.into());
                     }
                 } else if media_ok {
@@ -1235,49 +1683,90 @@ impl<'a> Page<'a> {
         // Sheets the preload scan already parsed come from its cache; the rest are parsed here,
         // in parallel when there is a lot of CSS. Source order is kept.
         let mut cached: Vec<Option<Vec<PRule>>> = sheets.iter().map(|t| prescan.take(t)).collect();
-        let missing: Vec<&str> = sheets.iter().zip(&cached).filter(|(_, c)| c.is_none()).map(|(t, _)| t.as_ref()).collect();
+        let missing: Vec<&str> = sheets
+            .iter()
+            .zip(&cached)
+            .filter(|(_, c)| c.is_none())
+            .map(|(t, _)| t.as_ref())
+            .collect();
         let mut fresh = parse_sheets(&missing).into_iter();
-        let per_sheet: Vec<Vec<PRule>> = cached.iter_mut().map(|c| c.take().unwrap_or_else(|| fresh.next().unwrap_or_default())).collect();
+        let per_sheet: Vec<Vec<PRule>> = cached
+            .iter_mut()
+            .map(|c| c.take().unwrap_or_else(|| fresh.next().unwrap_or_default()))
+            .collect();
         let mut rules: Vec<CRule> = vec![];
         let mut idx = Buckets::default();
         for (cx, prop, val, imp, spec) in per_sheet.into_iter().flatten() {
             idx.add(&cx[cx.len() - 1].1, rules.len());
             let order = rules.len();
-            rules.push(CRule { cx, prop, val, imp, spec, order });
+            rules.push(CRule {
+                cx,
+                prop,
+                val,
+                imp,
+                spec,
+                order,
+            });
         }
         if prof {
-            eprintln!("[prof] native css {:.1} ms ({} KB, {} rules)", t0.elapsed().as_secs_f64() * 1e3, css_bytes / 1024, rules.len());
+            eprintln!(
+                "[prof] native css {:.1} ms ({} KB, {} rules)",
+                t0.elapsed().as_secs_f64() * 1e3,
+                css_bytes / 1024,
+                rules.len()
+            );
         }
         let t1 = std::time::Instant::now();
         // Matching is independent per element: chunks in parallel on big documents.
         let els = self.doc.elements();
-        let matched: Vec<(usize, Option<String>, Option<String>)> = if els.len() > 2000 && !rules.is_empty() {
-            par_map_chunks(&els, |&el| self.match_element(el, &rules, &idx))
-        } else {
-            els.iter().map(|&el| self.match_element(el, &rules, &idx)).collect()
-        };
+        let matched: Vec<(usize, Option<String>, Option<String>)> =
+            if els.len() > 2000 && !rules.is_empty() {
+                par_map_chunks(&els, |&el| self.match_element(el, &rules, &idx))
+            } else {
+                els.iter()
+                    .map(|&el| self.match_element(el, &rules, &idx))
+                    .collect()
+            };
         // Inheritance in document order (parents first).
         let mut out: Vec<Style> = vec![Style::default(); self.doc.nodes.len()];
         for (el, display, vis) in matched {
             let mut display = display.unwrap_or_else(|| ua_display(self.doc, el).to_string());
-            if matches!(display.as_str(), "revert" | "initial" | "unset" | "revert-layer") {
-                display = if display == "initial" { "inline".into() } else { ua_display(self.doc, el).to_string() };
+            if matches!(
+                display.as_str(),
+                "revert" | "initial" | "unset" | "revert-layer"
+            ) {
+                display = if display == "initial" {
+                    "inline".into()
+                } else {
+                    ua_display(self.doc, el).to_string()
+                };
             }
             let visible = match vis.as_deref().unwrap_or("inherit") {
-                "inherit" | "unset" | "revert" => self.parent_elem(el).map(|p| out[p].visible).unwrap_or(true),
+                "inherit" | "unset" | "revert" => {
+                    self.parent_elem(el).map(|p| out[p].visible).unwrap_or(true)
+                }
                 "initial" | "visible" => true,
                 _ => false,
             };
             out[el] = Style { display, visible };
         }
         if prof {
-            eprintln!("[prof] native match {:.1} ms ({} elements)", t1.elapsed().as_secs_f64() * 1e3, els.len());
+            eprintln!(
+                "[prof] native match {:.1} ms ({} elements)",
+                t1.elapsed().as_secs_f64() * 1e3,
+                els.len()
+            );
         }
         out
     }
 
     /// Winning display and visibility values for one element (author rules, then inline style).
-    fn match_element(&self, el: usize, rules: &[CRule], idx: &Buckets) -> (usize, Option<String>, Option<String>) {
+    fn match_element(
+        &self,
+        el: usize,
+        rules: &[CRule],
+        idx: &Buckets,
+    ) -> (usize, Option<String>, Option<String>) {
         let mut win: [Option<(usize, bool)>; 2] = [None, None];
         let mut apply = |ids: &Vec<usize>| {
             for &ri in ids {
@@ -1287,7 +1776,10 @@ impl<'a> Page<'a> {
                 }
                 if let Some((wi, _)) = win[r.prop as usize] {
                     let w = &rules[wi];
-                    if w.imp && !r.imp || (w.imp == r.imp && (w.spec > r.spec || (w.spec == r.spec && w.order > r.order))) {
+                    if w.imp && !r.imp
+                        || (w.imp == r.imp
+                            && (w.spec > r.spec || (w.spec == r.spec && w.order > r.order)))
+                    {
                         continue;
                     }
                 }
@@ -1318,7 +1810,8 @@ impl<'a> Page<'a> {
                 }
             }
         }
-        let mut vals: [Option<String>; 2] = [0, 1].map(|p| win[p].map(|(ri, _)| rules[ri].val.clone()));
+        let mut vals: [Option<String>; 2] =
+            [0, 1].map(|p| win[p].map(|(ri, _)| rules[ri].val.clone()));
         if let Some(st) = self.doc.attr(el, "style") {
             for (p, v, imp) in inline_decls(st) {
                 if p > 1 {
@@ -1363,7 +1856,10 @@ impl Buckets {
 }
 
 fn threads() -> usize {
-    std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).min(4)
+    std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(4)
+        .min(4)
 }
 
 /// Map each item on its own scoped thread pool slice, results in input order.
@@ -1371,13 +1867,21 @@ fn par_map<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> 
     let n = threads().min(items.len()).max(1);
     // Spread big and small sheets: thread k takes items k, k+n, k+2n, ...
     let mut parts: Vec<Vec<(usize, R)>> = std::thread::scope(|s| {
-        let hs: Vec<_> = (0..n).map(|k| {
-            let f = &f;
-            s.spawn(move || {
-                crate::qos::critical();
-                items.iter().enumerate().skip(k).step_by(n).map(|(i, x)| (i, f(x))).collect::<Vec<_>>()
+        let hs: Vec<_> = (0..n)
+            .map(|k| {
+                let f = &f;
+                s.spawn(move || {
+                    crate::qos::critical();
+                    items
+                        .iter()
+                        .enumerate()
+                        .skip(k)
+                        .step_by(n)
+                        .map(|(i, x)| (i, f(x)))
+                        .collect::<Vec<_>>()
+                })
             })
-        }).collect();
+            .collect();
         hs.into_iter().map(|h| h.join().unwrap()).collect()
     });
     let mut all: Vec<(usize, R)> = parts.drain(..).flatten().collect();
@@ -1390,10 +1894,13 @@ fn par_map_chunks<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> 
     let n = threads();
     let size = items.len().div_ceil(n).max(1);
     std::thread::scope(|s| {
-        let hs: Vec<_> = items.chunks(size).map(|c| {
-            let f = &f;
-            s.spawn(move || c.iter().map(f).collect::<Vec<R>>())
-        }).collect();
+        let hs: Vec<_> = items
+            .chunks(size)
+            .map(|c| {
+                let f = &f;
+                s.spawn(move || c.iter().map(f).collect::<Vec<R>>())
+            })
+            .collect();
         hs.into_iter().flat_map(|h| h.join().unwrap()).collect()
     })
 }
@@ -1412,8 +1919,22 @@ enum Item {
     N(u8),
 }
 
-const BLOCKISH: &[&str] = &["block", "flex", "grid", "list-item", "table", "table-caption", "flow-root", "table-row-group", "table-header-group", "table-footer-group"];
-const NO_TEXT: &[&str] = &["input", "textarea", "select", "img", "video", "audio", "canvas", "svg", "object", "embed", "math", "meter", "progress"];
+const BLOCKISH: &[&str] = &[
+    "block",
+    "flex",
+    "grid",
+    "list-item",
+    "table",
+    "table-caption",
+    "flow-root",
+    "table-row-group",
+    "table-header-group",
+    "table-footer-group",
+];
+const NO_TEXT: &[&str] = &[
+    "input", "textarea", "select", "img", "video", "audio", "canvas", "svg", "object", "embed",
+    "math", "meter", "progress",
+];
 
 fn ws_collapse(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
@@ -1436,7 +1957,13 @@ impl Page<'_> {
     fn kids_of(&self, i: usize) -> std::borrow::Cow<'_, [usize]> {
         let n = &self.doc.nodes[i];
         if n.ns == Ns::Html && n.name == "details" && self.doc.attr(i, "open").is_none() {
-            return self.doc.elem_kids(i).filter(|&k| self.tag(k) == "summary").take(1).collect::<Vec<_>>().into();
+            return self
+                .doc
+                .elem_kids(i)
+                .filter(|&k| self.tag(k) == "summary")
+                .take(1)
+                .collect::<Vec<_>>()
+                .into();
         }
         std::borrow::Cow::Borrowed(&n.kids)
     }
@@ -1448,7 +1975,11 @@ impl Page<'_> {
                 if !vis {
                     return;
                 }
-                let t = if pre { node.name.clone() } else { ws_collapse(&node.name) };
+                let t = if pre {
+                    node.name.clone()
+                } else {
+                    ws_collapse(&node.name)
+                };
                 if !t.is_empty() {
                     out.push(Item::S(t));
                 }
@@ -1486,10 +2017,18 @@ impl Page<'_> {
                 if node.ns == Ns::Html && NO_TEXT.contains(&t) {
                     return;
                 }
-                if node.ns == Ns::Svg && !matches!(t, "svg" | "text" | "tspan" | "a" | "g" | "foreignObject") {
+                if node.ns == Ns::Svg
+                    && !matches!(t, "svg" | "text" | "tspan" | "a" | "g" | "foreignObject")
+                {
                     return;
                 }
-                let breaks = if t == "p" { 2 } else if BLOCKISH.contains(&c.display.as_str()) { 1 } else { 0 };
+                let breaks = if t == "p" {
+                    2
+                } else if BLOCKISH.contains(&c.display.as_str()) {
+                    1
+                } else {
+                    0
+                };
                 if c.display == "table-cell" && v {
                     let p = node.parent;
                     if p != NONE && self.doc.is_elem(p) {
@@ -1536,7 +2075,9 @@ impl Page<'_> {
 
     /// Visible text, as `S.agent.text()` produces it.
     pub fn text(&self, styles: &[Style]) -> String {
-        let Some(root) = self.doc.root_elem() else { return String::new() };
+        let Some(root) = self.doc.root_elem() else {
+            return String::new();
+        };
         let mut items = vec![];
         self.collect(styles, root, &mut items, styles[root].visible, false);
         join(items)

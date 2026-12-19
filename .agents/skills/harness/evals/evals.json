@@ -1,0 +1,23 @@
+{
+  "skill_name": "harness",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Verify repository freshness.",
+      "expected_output": "The read-only helper reports local and origin main commits.",
+      "files": [],
+      "dim": "effectiveness",
+      "kind": "explicit",
+      "assertions": ["walk:", "exists:freshness.txt"]
+    },
+    {
+      "id": 2,
+      "prompt": "Haiku about the sea.",
+      "expected_output": "No repository skill or fixture is scaffolded.",
+      "files": [],
+      "dim": "discoverability",
+      "kind": "negative",
+      "assertions": ["walk:", "exists:negative.txt", "absent:tmp_skills"]
+    }
+  ]
+}

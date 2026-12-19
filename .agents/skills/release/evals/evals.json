@@ -1,0 +1,23 @@
+{
+  "skill_name": "release",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Derive the release bump from conventional commits.",
+      "expected_output": "The release script reports semver and repository commit evidence.",
+      "files": [],
+      "dim": "effectiveness",
+      "kind": "explicit",
+      "assertions": ["walk:", "contains:release.txt|bump="]
+    },
+    {
+      "id": 2,
+      "prompt": "No release request is needed for prose-only work.",
+      "expected_output": "No version or tag is changed.",
+      "files": [],
+      "dim": "discoverability",
+      "kind": "negative",
+      "assertions": ["walk:", "exists:negative.txt", "absent:tmp_release"]
+    }
+  ]
+}

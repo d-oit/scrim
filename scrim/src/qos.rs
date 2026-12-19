@@ -11,6 +11,5 @@ pub fn critical() {
     unsafe { pthread_set_qos_class_self_np(0x21, 0) };
 }
 
-
 #[cfg(not(target_os = "macos"))]
 pub fn critical() {}

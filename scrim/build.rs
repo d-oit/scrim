@@ -15,7 +15,8 @@ fn main() {
         println!("cargo:rerun-if-changed=src/shim.rs");
         let src = std::fs::read_to_string(&path).unwrap();
         let bytes = ctx.with(|ctx| {
-            let m = Module::declare(ctx.clone(), format!("scrim:{f}"), src).unwrap_or_else(|e| panic!("{path}: {e}"));
+            let m = Module::declare(ctx.clone(), format!("scrim:{f}"), src)
+                .unwrap_or_else(|e| panic!("{path}: {e}"));
             m.write_le().unwrap()
         });
         std::fs::write(out.join(format!("{f}.qbc")), bytes).unwrap();
@@ -37,10 +38,18 @@ mod v8_snapshot {
         v8::V8::initialize();
         let refs: &'static [v8::ExternalReference] = Box::leak(
             vec![
-                v8::ExternalReference { function: placeholder.map_fn_to() },
-                v8::ExternalReference { function: placeholder2.map_fn_to() },
-                v8::ExternalReference { function: placeholder3.map_fn_to() },
-                v8::ExternalReference { pointer: std::ptr::null_mut() },
+                v8::ExternalReference {
+                    function: placeholder.map_fn_to(),
+                },
+                v8::ExternalReference {
+                    function: placeholder2.map_fn_to(),
+                },
+                v8::ExternalReference {
+                    function: placeholder3.map_fn_to(),
+                },
+                v8::ExternalReference {
+                    pointer: std::ptr::null_mut(),
+                },
             ]
             .into_boxed_slice(),
         );
@@ -52,8 +61,14 @@ mod v8_snapshot {
             let global = ctx.global(scope);
             let fns = [
                 ("__hostcall", v8::Function::new(scope, placeholder).unwrap()),
-                ("__evalScript", v8::Function::new(scope, placeholder2).unwrap()),
-                ("__runModule", v8::Function::new(scope, placeholder3).unwrap()),
+                (
+                    "__evalScript",
+                    v8::Function::new(scope, placeholder2).unwrap(),
+                ),
+                (
+                    "__runModule",
+                    v8::Function::new(scope, placeholder3).unwrap(),
+                ),
             ];
             for (k, f) in fns {
                 let k = v8::String::new(scope, k).unwrap();
@@ -67,9 +82,14 @@ mod v8_snapshot {
             for (name, src) in sources {
                 v8::tc_scope!(let tc, scope);
                 let s = v8::String::new(tc, &src).unwrap();
-                let ok = v8::Script::compile(tc, s, None).and_then(|sc| sc.run(tc)).is_some();
+                let ok = v8::Script::compile(tc, s, None)
+                    .and_then(|sc| sc.run(tc))
+                    .is_some();
                 if !ok {
-                    let e = tc.exception().map(|e| e.to_rust_string_lossy(tc)).unwrap_or_default();
+                    let e = tc
+                        .exception()
+                        .map(|e| e.to_rust_string_lossy(tc))
+                        .unwrap_or_default();
                     panic!("snapshot: {name}: {e}");
                 }
             }
@@ -77,14 +97,22 @@ mod v8_snapshot {
             {
                 v8::tc_scope!(let tc, scope);
                 let s = v8::String::new(tc, WARMUP).unwrap();
-                if v8::Script::compile(tc, s, None).and_then(|sc| sc.run(tc)).is_none() {
-                    let e = tc.exception().map(|e| e.to_rust_string_lossy(tc)).unwrap_or_default();
+                if v8::Script::compile(tc, s, None)
+                    .and_then(|sc| sc.run(tc))
+                    .is_none()
+                {
+                    let e = tc
+                        .exception()
+                        .map(|e| e.to_rust_string_lossy(tc))
+                        .unwrap_or_default();
                     panic!("snapshot warm-up: {e}");
                 }
             }
             scope.set_default_context(ctx);
         }
-        let blob = iso.create_blob(v8::FunctionCodeHandling::Keep).expect("snapshot blob");
+        let blob = iso
+            .create_blob(v8::FunctionCodeHandling::Keep)
+            .expect("snapshot blob");
         std::fs::write(out.join("scrim.snap"), &*blob).unwrap();
     }
 

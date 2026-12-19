@@ -1,0 +1,128 @@
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing vX.Y.Z tag to verify and publish
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scrim-release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
+      sha: ${{ steps.resolve.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Resolve tag and payload commit
+        id: resolve
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = workflow_dispatch ]; then
+            tag="$INPUT_TAG"
+          else
+            tag="$GITHUB_REF_NAME"
+          fi
+          sha="$(git rev-parse "refs/tags/${tag}^{commit}")"
+          printf 'tag=%s\nsha=%s\n' "$tag" "$sha" >> "$GITHUB_OUTPUT"
+
+  preflight:
+    needs: resolve
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify payload is clean and matches the tag
+        env:
+          RELEASE_TAG: ${{ needs.resolve.outputs.tag }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "${{ needs.resolve.outputs.sha }}"
+          test -z "$(git status --porcelain)"
+          version="$(sed -n '/^\[package\]/,/^\[/ s/^version *= *"\([^"]*\)".*/\1/p' scrim/Cargo.toml)"
+          test "v${version}" = "$RELEASE_TAG"
+
+  macos-arm64:
+    needs: [resolve, preflight]
+    runs-on: macos-15
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '14.0'
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+          persist-credentials: false
+      - name: Build and smoke test
+        run: |
+          set -euo pipefail
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+          cargo build --release --locked --manifest-path scrim/Cargo.toml
+          lipo -archs scrim/target/release/scrim | grep -qx arm64
+          mkdir -p /tmp/scrim-smoke
+          printf '<!doctype html><title>smoke</title><p>hello scrim</p><script>document.body.insertAdjacentHTML("beforeend","<p>javascript</p>")</script>' >/tmp/scrim-smoke/index.html
+          python3 -m http.server 8231 --directory /tmp/scrim-smoke &
+          for ((i = 1; i <= 50; i++)); do curl -sf -o /dev/null http://127.0.0.1:8231/ && break; sleep 0.2; done
+          out="$(scrim/target/release/scrim fetch http://127.0.0.1:8231/)"
+          printf '%s\n' "$out"
+          printf '%s\n' "$out" | grep -q 'hello scrim'
+          printf '%s\n' "$out" | grep -q javascript
+      - name: Package
+        env:
+          RELEASE_TAG: ${{ needs.resolve.outputs.tag }}
+        run: |
+          mkdir -p dist
+          tar -C scrim/target/release -czf "dist/scrim-${RELEASE_TAG#v}-macos-arm64.tar.gz" scrim
+          shasum -a 256 dist/*.tar.gz > dist/SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scrim-macos-arm64
+          path: dist/*
+
+  nix-x86:
+    needs: [resolve, preflight]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+          persist-credentials: false
+      - uses: cachix/install-nix-action@v31
+      - name: Build and run the package
+        run: |
+          nix build -L --no-update-lock-file .#scrim
+          ./result/bin/scrim --version
+
+  publish:
+    needs: [resolve, macos-arm64, nix-x86]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: scrim-macos-arm64
+          path: dist
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.resolve.outputs.tag }}
+        run: gh release create "$RELEASE_TAG" dist/* --generate-notes --verify-tag

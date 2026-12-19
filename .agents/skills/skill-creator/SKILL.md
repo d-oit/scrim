@@ -1,0 +1,97 @@
+---
+name: skill-creator
+description: >
+  Create or update agent skills for this repository with the local layout
+  (SKILL.md plus hermetic evals/evals.json and evals/walkthrough.sh) and
+  repo invariants. Use when scaffolding a new skill in .agents/skills/,
+  editing an existing skill, or wiring its evaluation and structure gate.
+license: Apache-2.0
+metadata:
+  short-description: Create or update a skill
+---
+## Guides
+See references/heuristics.md for distilled heuristics.
+
+# Skill Creator
+
+Scaffold and evolve skills in `.agents/skills/` so they pass the structure
+gate (`.agents/skills/skill-creator/scripts/quick_validate.py`) and the hermetic evaluator
+(`.agents/skills/skill-eval/scripts/eval_skills.py`). Read `AGENTS.md` first: skills must obey the same
+contract as production code.
+
+## Local Skill Layout
+
+```
+<skill-name>/
+├── SKILL.md (required: frontmatter name + description, imperative body)
+├── evals/evals.json (required: cases with graded assertions)
+├── evals/walkthrough.sh (required when residue is graded: hermetic, exit 0)
+├── scripts/ (only deterministic, repeatedly-rewritten executables)
+└── references/ (detail loaded on demand; SKILL.md links each file)
+```
+
+Do not add READMEs, changelogs, or setup docs. Frontmatter accepts
+`name`, `description`, `license`, `compatibility`, `allowed-tools`, optional `version` and
+`category`, and a `metadata` mapping for custom keys. `evals/evals.json`
+accepts optional top-level `version`; other unknown fixture fields are rejected.
+
+## Repository Conventions (seeded defaults; adapt)
+
+- Keep source files concise and split `SKILL.md` via `references/` when it grows
+  past roughly 500 lines.
+- Rust changes use `cargo fmt`, `cargo test --locked`, and the existing Cargo
+  manifest conventions. Avoid introducing unrelated dependencies.
+- If this repository adopts conventional commits, use lowercase subjects. The
+  managed `commit-msg` hook runs the repository's own commit-message checker;
+  replace that checker to use the repository's own convention.
+- Evals are executable evidence: every `evals.json` assertion that counts
+  uses a graded prefix (`exists:`, `absent:`, `contains:`, `walk:`).
+  Bare prose strings are docs and score nothing — delete them.
+
+## Degrees of Freedom
+
+Match specificity to fragility. Fragile sequences (gate commands, bless
+flow, walkthrough env contract) get exact scripts; judgment calls
+(trigger wording, heuristic generalization) get concise guidance.
+
+## Process
+
+1. Scaffold: `.agents/skills/skill-creator/scripts/init_skill.py <skill-name> --path .agents/skills --resources scripts,references`.
+2. Write SKILL.md: imperative, under 5k words; one level of references,
+   each linked with when-to-read; grep patterns for files over 100 lines.
+3. Write evals: cover explicit, implicit, contextual, and negative cases.
+   Every case needs graded assertions; at least one negative case must
+   prove the skill stays unloaded (`absent:` plus a proof file).
+4. Write `walkthrough.sh` (when residue is graded): `#!/usr/bin/env bash`
+   with `set -euo pipefail`; `cwd` and `DO_HARNESS_ROOT` are the sandbox
+   root; `DO_HARNESS_BIN` is the binary under test; never touch outside
+   `$DO_HARNESS_ROOT`; exit 0 only on real success with stderr tail
+   carrying the cause on failure.
+5. Validate: `.agents/skills/skill-creator/scripts/quick_validate.py <skill-dir>`, then run
+   `.agents/skills/skill-eval/scripts/eval_skills.py --skill <name>`
+   from the repository root.
+   Add or update eval residue only after an agent has genuinely exercised
+   the skill; do not bless outputs that an incorrect implementation could fake.
+6. Anti-AI-slop audit: review written code and guidance against the checklist in
+   `references/anti_ai_slop.md` (purpose-per-struct, real error handling,
+   meaningful names, no speculative abstraction, why-focused docs).
+7. Iterate from eval evidence. New reusable patterns go through the scaffold →
+   validate → eval loop this skill defines, never straight into prose.
+
+## References
+
+- Anti-AI-slop audit checklist: see
+  [references/anti_ai_slop.md](references/anti_ai_slop.md).
+- UI metadata (`agents/openai.yaml`): see
+  [references/openai_yaml.md](references/openai_yaml.md).
+- Operating invariants and workflow: `AGENTS.md`.
+- Assertion DSL semantics: the scaffolded `.agents/skills/harness/evals/evals.json`
+  is a worked example; the grammar ships with the CLI source:
+  <https://github.com/d-o-hub/do-harness/blob/main/crates/do-harness/src/eval_assert.rs>.
+
+## Gotchas
+
+- The skill body loads only after triggering: put all when-to-use
+  coverage in the frontmatter `description`, never in a body section.
+- Never distill a fix that did not pass computational sensors.
+- Strip secrets and machine-specific paths from traces and residue.

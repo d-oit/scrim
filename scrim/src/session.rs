@@ -13,7 +13,10 @@ use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-const READ_ONLY: &[&str] = &["text", "markdown", "snapshot", "links", "html", "url", "cookies", "console", "frames", "search"];
+const READ_ONLY: &[&str] = &[
+    "text", "markdown", "snapshot", "links", "html", "url", "cookies", "console", "frames",
+    "search",
+];
 
 fn fnv(b: &[u8]) -> String {
     let mut h: u64 = 0xcbf29ce484222325;
@@ -50,7 +53,11 @@ pub fn parse_loc(s: &str) -> Value {
 /// Turn CLI words into the request object the serve protocol uses.
 fn request(args: &[String]) -> Result<Value, String> {
     let cmd = args.first().ok_or("missing command")?.as_str();
-    let a = |i: usize| args.get(i).cloned().ok_or(format!("{cmd}: missing argument {i}"));
+    let a = |i: usize| {
+        args.get(i)
+            .cloned()
+            .ok_or(format!("{cmd}: missing argument {i}"))
+    };
     Ok(match cmd {
         "goto" => json!({"cmd": "goto", "url": a(1)?}),
         "click" | "hover" => json!({"cmd": cmd, "loc": parse_loc(&a(1)?)}),
@@ -61,7 +68,9 @@ fn request(args: &[String]) -> Result<Value, String> {
         },
         "eval" => json!({"cmd": "eval", "js": a(1)?}),
         "search" => json!({"cmd": "search", "heading": a(1)?, "keyword": a(2)?}),
-        "wait" => json!({"cmd": "wait", "text": a(1)?, "timeout": args.get(2).and_then(|t| t.parse::<u64>().ok()).unwrap_or(5000)}),
+        "wait" => {
+            json!({"cmd": "wait", "text": a(1)?, "timeout": args.get(2).and_then(|t| t.parse::<u64>().ok()).unwrap_or(5000)})
+        }
         "scroll" | "back" | "forward" | "reload" | "url" => json!({"cmd": cmd}),
         c if READ_ONLY.contains(&c) => json!({"cmd": c}),
         _ => return Err(format!("unknown command {cmd}")),
@@ -71,13 +80,30 @@ fn request(args: &[String]) -> Result<Value, String> {
 fn load_record(dir: &Path, v: &Value) -> Recorder {
     let mut r = Recorder::default();
     for e in v.as_array().into_iter().flatten() {
-        let body = std::fs::read(dir.join("blobs").join(e["blob"].as_str().unwrap_or(""))).unwrap_or_default();
+        let body = std::fs::read(dir.join("blobs").join(e["blob"].as_str().unwrap_or("")))
+            .unwrap_or_default();
         let pairs = |k: &str| -> Vec<(String, String)> {
-            e[k].as_array().into_iter().flatten().map(|p| (p[0].as_str().unwrap_or("").into(), p[1].as_str().unwrap_or("").into())).collect()
+            e[k].as_array()
+                .into_iter()
+                .flatten()
+                .map(|p| {
+                    (
+                        p[0].as_str().unwrap_or("").into(),
+                        p[1].as_str().unwrap_or("").into(),
+                    )
+                })
+                .collect()
         };
-        let resp = Response { status: e["status"].as_u64().unwrap_or(0) as u16, url: e["url"].as_str().unwrap_or("").into(), headers: pairs("headers"),
-            body, redirected: e["redirected"].as_bool().unwrap_or(false), set_cookies: pairs("set_cookies") };
-        r.entries.push((e["key"].as_str().unwrap_or("").into(), resp, false));
+        let resp = Response {
+            status: e["status"].as_u64().unwrap_or(0) as u16,
+            url: e["url"].as_str().unwrap_or("").into(),
+            headers: pairs("headers"),
+            body,
+            redirected: e["redirected"].as_bool().unwrap_or(false),
+            set_cookies: pairs("set_cookies"),
+        };
+        r.entries
+            .push((e["key"].as_str().unwrap_or("").into(), resp, false));
     }
     r
 }
@@ -100,7 +126,10 @@ pub fn run(dir: &str, args: &[String]) -> Result<String, String> {
     let dir = PathBuf::from(dir);
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let state_path = dir.join("state.json");
-    let state: Value = std::fs::read_to_string(&state_path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(json!({}));
+    let state: Value = std::fs::read_to_string(&state_path)
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or(json!({}));
     let req = request(args)?;
     let cmd = req["cmd"].as_str().unwrap_or("").to_string();
 
@@ -173,7 +202,10 @@ pub fn run(dir: &str, args: &[String]) -> Result<String, String> {
     let record = save_record(&dir, &rec.lock().unwrap());
     let mut now = s.export_state();
     now["url"] = json!(s.current_url());
-    let (seed, epoch) = { let h = s.host.borrow(); (h.seed, h.epoch()) };
+    let (seed, epoch) = {
+        let h = s.host.borrow();
+        (h.seed, h.epoch())
+    };
     let out = json!({"v": 1, "seed": seed, "epoch": epoch, "doc": s.host.borrow().doc_start.clone(), "log": log, "record": record, "now": now});
     let tmp = dir.join("state.json.tmp");
     std::fs::write(&tmp, serde_json::to_vec(&out).unwrap()).map_err(|e| e.to_string())?;
@@ -184,7 +216,11 @@ pub fn run(dir: &str, args: &[String]) -> Result<String, String> {
 
     let r = result?;
     let out = match (cmd.as_str(), r) {
-        ("goto" | "click" | "fill" | "select" | "press" | "hover" | "scroll" | "back" | "forward" | "reload" | "url", _) => s.current_url(),
+        (
+            "goto" | "click" | "fill" | "select" | "press" | "hover" | "scroll" | "back"
+            | "forward" | "reload" | "url",
+            _,
+        ) => s.current_url(),
         (_, Value::String(t)) => t,
         (_, v) => v.to_string(),
     };
@@ -202,7 +238,10 @@ mod tests {
     #[test]
     fn locators() {
         assert_eq!(parse_loc("e12"), json!({"ref": "e12"}));
-        assert_eq!(parse_loc("role=button:Add todo"), json!({"role": "button", "name": "Add todo"}));
+        assert_eq!(
+            parse_loc("role=button:Add todo"),
+            json!({"role": "button", "name": "Add todo"})
+        );
         assert_eq!(parse_loc("label=Email"), json!({"label": "Email"}));
         assert_eq!(parse_loc("Configuration"), json!({"text": "Configuration"}));
     }
@@ -214,7 +253,8 @@ mod tests {
                 "search".into(),
                 "KOSTENLOS & OHNE LOGIN:LIVE-EVENTS VON MAGENTA SPORT".into(),
                 "basketball".into(),
-            ]).unwrap(),
+            ])
+            .unwrap(),
             json!({
                 "cmd": "search",
                 "heading": "KOSTENLOS & OHNE LOGIN:LIVE-EVENTS VON MAGENTA SPORT",
@@ -232,7 +272,9 @@ mod tests {
             let mut raw = Vec::new();
             let mut b = [0u8; 1];
             while !raw.ends_with(b"\r\n\r\n") {
-                if sock.read(&mut b).unwrap_or(0) == 0 { break; }
+                if sock.read(&mut b).unwrap_or(0) == 0 {
+                    break;
+                }
                 raw.push(b[0]);
             }
             let body = r#"
@@ -245,7 +287,8 @@ mod tests {
             "#;
             let response = format!(
                 "HTTP/1.1 200 OK\r\ncontent-type: text/html\r\ncontent-length: {}\r\n\r\n{}",
-                body.len(), body,
+                body.len(),
+                body,
             );
             sock.write_all(response.as_bytes()).unwrap();
             sock.flush().unwrap();
@@ -255,7 +298,8 @@ mod tests {
         crate::handle(
             &mut session,
             &json!({"cmd": "goto", "url": format!("http://{addr}/sport")}),
-        ).unwrap();
+        )
+        .unwrap();
         let result = crate::handle(
             &mut session,
             &json!({
@@ -263,11 +307,15 @@ mod tests {
                 "heading": "KOSTENLOS & OHNE LOGIN:LIVE-EVENTS VON MAGENTA SPORT",
                 "keyword": "basketball",
             }),
-        ).unwrap();
+        )
+        .unwrap();
 
         let matches = result.as_array().unwrap();
         assert_eq!(matches.len(), 1);
         assert_eq!(matches[0]["text"], "Dubai Basketball - Panathinaikos");
-        assert!(matches[0]["href"].as_str().unwrap().ends_with("/basketball"));
+        assert!(matches[0]["href"]
+            .as_str()
+            .unwrap()
+            .ends_with("/basketball"));
     }
 }

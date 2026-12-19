@@ -4,18 +4,18 @@
 //! scrim serve        JSON lines on stdin/stdout: {"id":1,"cmd":"goto","url":"..."}
 mod css;
 mod engine;
+mod fonts;
 mod html;
+mod js;
 mod native;
 mod net;
+mod qjs;
 mod qos;
 mod render;
-mod fonts;
 mod roots;
-mod js;
-mod qjs;
-mod v8js;
 mod session;
 mod shim;
+mod v8js;
 
 use engine::{Nav, Session};
 
@@ -25,11 +25,22 @@ use std::time::{Duration, Instant};
 
 fn goto(s: &mut Session, url: &str) -> Result<(), String> {
     let t = std::time::Instant::now();
-    s.navigate(Nav { url: url.into(), method: "GET".into(), body: None, content_type: None, replace: false, reload_index: None })?;
+    s.navigate(Nav {
+        url: url.into(),
+        method: "GET".into(),
+        body: None,
+        content_type: None,
+        replace: false,
+        reload_index: None,
+    })?;
     let t1 = std::time::Instant::now();
     let r = s.settle();
     if std::env::var_os("SCRIM_PROFILE").is_some() {
-        eprintln!("[prof] navigate {:.1} ms, settle {:.1} ms", (t1 - t).as_secs_f64() * 1e3, t1.elapsed().as_secs_f64() * 1e3);
+        eprintln!(
+            "[prof] navigate {:.1} ms, settle {:.1} ms",
+            (t1 - t).as_secs_f64() * 1e3,
+            t1.elapsed().as_secs_f64() * 1e3
+        );
     }
     r
 }
@@ -62,10 +73,20 @@ pub(crate) fn handle(s: &mut Session, req: &Value) -> Result<Value, String> {
             goto(s, req["url"].as_str().ok_or("url required")?)?;
             json!({"status": s.status})
         }
-        "click" | "fill" | "select" | "press" | "hover" => json!(act(s, &format!("__scrim.agent.{cmd}"), req)?),
+        "click" | "fill" | "select" | "press" | "hover" => {
+            json!(act(s, &format!("__scrim.agent.{cmd}"), req)?)
+        }
         "scroll" => json!(act(s, "__scrim.agent.scroll", req)?),
         "back" | "forward" => {
-            s.call(0, "__scrim.agent.go", &[if cmd == "back" { "-1".into() } else { "1".into() }])?;
+            s.call(
+                0,
+                "__scrim.agent.go",
+                &[if cmd == "back" {
+                    "-1".into()
+                } else {
+                    "1".into()
+                }],
+            )?;
             s.settle()?;
             json!(null)
         }
@@ -80,7 +101,11 @@ pub(crate) fn handle(s: &mut Session, req: &Value) -> Result<Value, String> {
             serde_json::from_str(&r).map_err(|e| format!("invalid section search result: {e}"))?
         }
         "eval" => {
-            let r = s.call(0, "__scrim.agent.eval", &[req["js"].as_str().unwrap_or("").to_string()])?;
+            let r = s.call(
+                0,
+                "__scrim.agent.eval",
+                &[req["js"].as_str().unwrap_or("").to_string()],
+            )?;
             s.settle()?;
             json!(r)
         }
@@ -104,21 +129,32 @@ pub(crate) fn handle(s: &mut Session, req: &Value) -> Result<Value, String> {
             let path = req["path"].as_str().ok_or("path required")?;
             let opts = render::Options {
                 width: req["width"].as_u64().unwrap_or(1280).clamp(200, 3840) as u32,
-                height: req["height"].as_u64().unwrap_or(800).clamp(200, render::MAX_HEIGHT as u64) as u32,
+                height: req["height"]
+                    .as_u64()
+                    .unwrap_or(800)
+                    .clamp(200, render::MAX_HEIGHT as u64) as u32,
                 full_page: req["fullPage"].as_bool().unwrap_or(false),
-                net_timeout: Duration::from_millis(req["netTimeout"].as_u64().unwrap_or(10_000).min(60_000)),
+                net_timeout: Duration::from_millis(
+                    req["netTimeout"].as_u64().unwrap_or(10_000).min(60_000),
+                ),
             };
             let th = Instant::now();
             let html = s.call(0, "__scrim.agent.renderHtml", &[])?;
             if std::env::var_os("SCRIM_PROFILE").is_some() {
-                eprintln!("[prof] renderHtml {:.1} ms ({} bytes)", th.elapsed().as_secs_f64() * 1e3, html.len());
+                eprintln!(
+                    "[prof] renderHtml {:.1} ms ({} bytes)",
+                    th.elapsed().as_secs_f64() * 1e3,
+                    html.len()
+                );
             }
             let net = s.host.borrow().net.clone();
             let (png, width, height) = render::screenshot(&html, &s.current_url(), &net, &opts)?;
             std::fs::write(path, png).map_err(|e| format!("write {path}: {e}"))?;
             json!({"path": path, "width": width, "height": height})
         }
-        "cookies" => serde_json::from_str(&s.host.borrow().net.jar.lock().unwrap().all_json()).unwrap(),
+        "cookies" => {
+            serde_json::from_str(&s.host.borrow().net.jar.lock().unwrap().all_json()).unwrap()
+        }
         "console" => json!(s.host.borrow().console.clone()),
         "frames" => json!(s.frame_urls()),
         "url" => json!(s.current_url()),
@@ -256,7 +292,9 @@ fn main() {
         Some("--session") | Some("-s") => {
             let dir = match args.get(2) {
                 Some(d) => d,
-                None => usage_error("--session needs a directory, e.g. `scrim --session /tmp/s goto <url>`"),
+                None => usage_error(
+                    "--session needs a directory, e.g. `scrim --session /tmp/s goto <url>`",
+                ),
             };
             if args.len() < 4 {
                 usage_error("--session needs a command, e.g. `scrim --session <dir> snapshot`");
@@ -279,17 +317,31 @@ fn main() {
                 Some(u) if !u.starts_with('-') => u,
                 _ => usage_error("fetch needs a url, e.g. `scrim fetch https://example.com`"),
             };
-            let what = args.iter().position(|a| a == "--dump").and_then(|i| args.get(i + 1)).map(String::as_str).unwrap_or("text");
+            let what = args
+                .iter()
+                .position(|a| a == "--dump")
+                .and_then(|i| args.get(i + 1))
+                .map(String::as_str)
+                .unwrap_or("text");
             let tn = std::time::Instant::now();
             let mut s = Session::new();
             if std::env::var_os("SCRIM_PROFILE").is_some() {
-                eprintln!("[prof] session init {:.2} ms (process start to here {:.2} ms)", tn.elapsed().as_secs_f64() * 1e3, t_main.elapsed().as_secs_f64() * 1e3);
+                eprintln!(
+                    "[prof] session init {:.2} ms (process start to here {:.2} ms)",
+                    tn.elapsed().as_secs_f64() * 1e3,
+                    t_main.elapsed().as_secs_f64() * 1e3
+                );
             }
             if let Err(e) = goto(&mut s, url) {
                 eprintln!("error: {e}");
                 std::process::exit(1);
             }
-            let flag = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned();
+            let flag = |name: &str| {
+                args.iter()
+                    .position(|a| a == name)
+                    .and_then(|i| args.get(i + 1))
+                    .cloned()
+            };
             if let Some(path) = flag("--screenshot") {
                 // One-shot screenshot: `scrim fetch <url> --screenshot out.png [--width W] [--height H] [--full-page]`.
                 let mut req = json!({"cmd": "screenshot", "path": path, "fullPage": args.iter().any(|a| a == "--full-page")});
@@ -311,7 +363,11 @@ fn main() {
                 let _ = std::io::stdout().flush();
                 std::process::exit(code);
             }
-            if let Some(js) = args.iter().position(|a| a == "--eval").and_then(|i| args.get(i + 1)) {
+            if let Some(js) = args
+                .iter()
+                .position(|a| a == "--eval")
+                .and_then(|i| args.get(i + 1))
+            {
                 match s.call(0, "__scrim.agent.eval", &[js.clone(), "throw".into()]) {
                     Ok(result) => println!("{result}"),
                     Err(e) => {
@@ -322,14 +378,22 @@ fn main() {
             }
             let t = std::time::Instant::now();
             let d = dump(&mut s, what);
-            if std::env::var_os("SCRIM_PROFILE").is_some() { eprintln!("[prof] dump {what} {:.1} ms", t.elapsed().as_secs_f64() * 1e3); }
+            if std::env::var_os("SCRIM_PROFILE").is_some() {
+                eprintln!(
+                    "[prof] dump {what} {:.1} ms",
+                    t.elapsed().as_secs_f64() * 1e3
+                );
+            }
             let d_ok = d.is_ok();
             match d {
                 Ok(t) => println!("{t}"),
                 Err(e) => eprintln!("error: {e}"),
             }
             if std::env::var_os("SCRIM_PROFILE").is_some() {
-                eprintln!("[prof] main total {:.1} ms", t_main.elapsed().as_secs_f64() * 1e3);
+                eprintln!(
+                    "[prof] main total {:.1} ms",
+                    t_main.elapsed().as_secs_f64() * 1e3
+                );
             }
             if std::env::var_os("SCRIM_DEBUG").is_some() {
                 for l in &s.host.borrow().console {
@@ -343,6 +407,8 @@ fn main() {
         }
         // An unknown command is a hard failure, not a guess: an agent should discover the real
         // interface from --help rather than be steered by a fuzzy match.
-        Some(other) => usage_error(&format!("unknown command `{other}`; expected fetch, serve or --session")),
+        Some(other) => usage_error(&format!(
+            "unknown command `{other}`; expected fetch, serve or --session"
+        )),
     }
 }

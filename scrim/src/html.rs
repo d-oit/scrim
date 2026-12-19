@@ -43,14 +43,22 @@ pub struct Doc {
 
 impl Doc {
     pub fn attr(&self, i: usize, name: &str) -> Option<&str> {
-        self.nodes[i].attrs.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str())
+        self.nodes[i]
+            .attrs
+            .iter()
+            .find(|(k, _)| k == name)
+            .map(|(_, v)| v.as_str())
     }
     pub fn is_elem(&self, i: usize) -> bool {
         matches!(self.nodes[i].kind, Kind::Elem)
     }
     /// Element children only.
     pub fn elem_kids(&self, i: usize) -> impl Iterator<Item = usize> + '_ {
-        self.nodes[i].kids.iter().copied().filter(|&k| self.is_elem(k))
+        self.nodes[i]
+            .kids
+            .iter()
+            .copied()
+            .filter(|&k| self.is_elem(k))
     }
     pub fn root_elem(&self) -> Option<usize> {
         self.top.iter().copied().find(|&i| self.is_elem(i))
@@ -84,7 +92,15 @@ impl Doc {
     fn add(&mut self, h: &Handle, parent: usize) -> Option<usize> {
         let (kind, ns, name, attrs) = match &h.data {
             NodeData::Element { name, attrs, .. } => {
-                let ns = if name.ns == ns!(html) { Ns::Html } else if name.ns == ns!(svg) { Ns::Svg } else if name.ns == ns!(mathml) { Ns::Math } else { Ns::Other };
+                let ns = if name.ns == ns!(html) {
+                    Ns::Html
+                } else if name.ns == ns!(svg) {
+                    Ns::Svg
+                } else if name.ns == ns!(mathml) {
+                    Ns::Math
+                } else {
+                    Ns::Other
+                };
                 let attrs = attrs
                     .borrow()
                     .iter()
@@ -98,13 +114,28 @@ impl Doc {
                     .collect();
                 (Kind::Elem, ns, name.local.to_string(), attrs)
             }
-            NodeData::Text { contents } => (Kind::Text, Ns::Html, contents.borrow().to_string(), vec![]),
-            NodeData::Comment { contents } => (Kind::Comment, Ns::Html, contents.to_string(), vec![]),
+            NodeData::Text { contents } => {
+                (Kind::Text, Ns::Html, contents.borrow().to_string(), vec![])
+            }
+            NodeData::Comment { contents } => {
+                (Kind::Comment, Ns::Html, contents.to_string(), vec![])
+            }
             _ => return None,
         };
         let id = self.nodes.len();
-        self.nodes.push(Node { kind, ns, name, attrs, parent, kids: vec![], tpl: vec![] });
-        if let NodeData::Element { template_contents, .. } = &h.data {
+        self.nodes.push(Node {
+            kind,
+            ns,
+            name,
+            attrs,
+            parent,
+            kids: vec![],
+            tpl: vec![],
+        });
+        if let NodeData::Element {
+            template_contents, ..
+        } = &h.data
+        {
             if let Some(t) = template_contents.borrow().as_ref() {
                 for c in t.children.borrow().iter() {
                     if let Some(k) = self.add(c, id) {
@@ -122,7 +153,10 @@ impl Doc {
     }
 
     fn from_handles(hs: &[Handle]) -> Doc {
-        let mut d = Doc { nodes: Vec::new(), top: vec![] };
+        let mut d = Doc {
+            nodes: Vec::new(),
+            top: vec![],
+        };
         for h in hs {
             if let Some(i) = d.add(h, NONE) {
                 d.top.push(i);
@@ -218,7 +252,11 @@ use std::cell::RefCell;
 enum SData {
     Document,
     Frag,
-    Elem { name: QualName, attrs: Vec<Attribute>, tpl: usize },
+    Elem {
+        name: QualName,
+        attrs: Vec<Attribute>,
+        tpl: usize,
+    },
     Text(StrTendril),
     Comment(StrTendril),
     Other,
@@ -249,7 +287,11 @@ impl ElemName for OwnedName {
 impl Sink {
     fn new_node(&self, data: SData) -> usize {
         let mut n = self.nodes.borrow_mut();
-        n.push(SNode { data, parent: NONE, kids: vec![] });
+        n.push(SNode {
+            data,
+            parent: NONE,
+            kids: vec![],
+        });
         n.len() - 1
     }
     fn detach(nodes: &mut [SNode], c: usize) {
@@ -272,13 +314,20 @@ impl Sink {
                         return;
                     }
                 }
-                nodes.push(SNode { data: SData::Text(t), parent, kids: vec![] });
+                nodes.push(SNode {
+                    data: SData::Text(t),
+                    parent,
+                    kids: vec![],
+                });
                 let id = nodes.len() - 1;
                 nodes[parent].kids.insert(at, id);
             }
             NodeOrText::AppendNode(c) => {
                 Self::detach(&mut nodes, c);
-                let at = pos.map(|_| at).unwrap_or(nodes[parent].kids.len()).min(nodes[parent].kids.len());
+                let at = pos
+                    .map(|_| at)
+                    .unwrap_or(nodes[parent].kids.len())
+                    .min(nodes[parent].kids.len());
                 nodes[c].parent = parent;
                 nodes[parent].kids.insert(at, c);
             }
@@ -289,7 +338,10 @@ impl Sink {
 impl TreeSink for Sink {
     type Handle = usize;
     type Output = Self;
-    type ElemName<'a> = OwnedName where Self: 'a;
+    type ElemName<'a>
+        = OwnedName
+    where
+        Self: 'a;
     fn finish(self) -> Self {
         self
     }
@@ -304,7 +356,11 @@ impl TreeSink for Sink {
         }
     }
     fn create_element(&self, name: QualName, attrs: Vec<Attribute>, flags: ElementFlags) -> usize {
-        let tpl = if flags.template { self.new_node(SData::Frag) } else { NONE };
+        let tpl = if flags.template {
+            self.new_node(SData::Frag)
+        } else {
+            NONE
+        };
         self.new_node(SData::Elem { name, attrs, tpl })
     }
     fn create_comment(&self, text: StrTendril) -> usize {
@@ -338,13 +394,20 @@ impl TreeSink for Sink {
         let (parent, pos) = {
             let nodes = self.nodes.borrow();
             let p = nodes[*sibling].parent;
-            (p, nodes[p].kids.iter().position(|&k| k == *sibling).unwrap())
+            (
+                p,
+                nodes[p].kids.iter().position(|&k| k == *sibling).unwrap(),
+            )
         };
         if let NodeOrText::AppendNode(c) = &new_node {
             // Detaching first may shift the sibling's index.
             let mut nodes = self.nodes.borrow_mut();
             Self::detach(&mut nodes, *c);
-            let pos = nodes[parent].kids.iter().position(|&k| k == *sibling).unwrap();
+            let pos = nodes[parent]
+                .kids
+                .iter()
+                .position(|&k| k == *sibling)
+                .unwrap();
             nodes[*c].parent = parent;
             nodes[parent].kids.insert(pos, *c);
             return;
@@ -352,7 +415,11 @@ impl TreeSink for Sink {
         self.insert(parent, Some(pos), new_node);
     }
     fn add_attrs_if_missing(&self, target: &usize, attrs: Vec<Attribute>) {
-        if let SData::Elem { attrs: ref mut have, .. } = self.nodes.borrow_mut()[*target].data {
+        if let SData::Elem {
+            attrs: ref mut have,
+            ..
+        } = self.nodes.borrow_mut()[*target].data
+        {
             for a in attrs {
                 if !have.iter().any(|h| h.name == a.name) {
                     have.push(a);
@@ -377,18 +444,32 @@ impl Sink {
     /// Convert to the public arena: names and text as Strings, template contents split out.
     fn into_doc(self) -> Doc {
         let nodes = self.nodes.into_inner();
-        let mut d = Doc { nodes: Vec::with_capacity(nodes.len()), top: vec![] };
+        let mut d = Doc {
+            nodes: Vec::with_capacity(nodes.len()),
+            top: vec![],
+        };
         fn conv(src: &[SNode], i: usize, parent: usize, d: &mut Doc) -> Option<usize> {
             let (kind, ns, name, attrs, tpl) = match &src[i].data {
                 SData::Elem { name, attrs, tpl } => {
-                    let ns = if name.ns == ns!(html) { Ns::Html } else if name.ns == ns!(svg) { Ns::Svg } else if name.ns == ns!(mathml) { Ns::Math } else { Ns::Other };
-                    let attrs = attrs.iter().map(|a| {
-                        let k = match &a.name.prefix {
-                            Some(p) => format!("{}:{}", p, a.name.local),
-                            None => a.name.local.to_string(),
-                        };
-                        (k, a.value.to_string())
-                    }).collect();
+                    let ns = if name.ns == ns!(html) {
+                        Ns::Html
+                    } else if name.ns == ns!(svg) {
+                        Ns::Svg
+                    } else if name.ns == ns!(mathml) {
+                        Ns::Math
+                    } else {
+                        Ns::Other
+                    };
+                    let attrs = attrs
+                        .iter()
+                        .map(|a| {
+                            let k = match &a.name.prefix {
+                                Some(p) => format!("{}:{}", p, a.name.local),
+                                None => a.name.local.to_string(),
+                            };
+                            (k, a.value.to_string())
+                        })
+                        .collect();
                     (Kind::Elem, ns, name.local.to_string(), attrs, *tpl)
                 }
                 SData::Text(t) => (Kind::Text, Ns::Html, t.to_string(), vec![], NONE),
@@ -396,7 +477,15 @@ impl Sink {
                 _ => return None,
             };
             let id = d.nodes.len();
-            d.nodes.push(Node { kind, ns, name, attrs, parent, kids: vec![], tpl: vec![] });
+            d.nodes.push(Node {
+                kind,
+                ns,
+                name,
+                attrs,
+                parent,
+                kids: vec![],
+                tpl: vec![],
+            });
             if tpl != NONE {
                 for &k in &src[tpl].kids {
                     if let Some(c) = conv(src, k, id, d) {
@@ -445,7 +534,9 @@ pub fn raw_text(s: &str) -> String {
     if !s.contains(['\r', '\0']) {
         return s.to_string();
     }
-    s.replace("\r\n", "\n").replace('\r', "\n").replace('\0', "\u{fffd}")
+    s.replace("\r\n", "\n")
+        .replace('\r', "\n")
+        .replace('\0', "\u{fffd}")
 }
 
 /// Parse a whole document into the arena (top = the <html> element).
@@ -458,14 +549,21 @@ pub struct StreamParser(html5ever::tendril::stream::Utf8LossyDecoder<html5ever::
 
 impl Default for StreamParser {
     fn default() -> Self {
-        let sink = Sink { nodes: RefCell::new(vec![SNode { data: SData::Document, parent: NONE, kids: vec![] }]) };
+        let sink = Sink {
+            nodes: RefCell::new(vec![SNode {
+                data: SData::Document,
+                parent: NONE,
+                kids: vec![],
+            }]),
+        };
         StreamParser(parse_document(sink, ParseOpts::default()).from_utf8())
     }
 }
 
 impl StreamParser {
     pub fn feed(&mut self, bytes: &[u8]) {
-        self.0.process(html5ever::tendril::ByteTendril::from_slice(bytes));
+        self.0
+            .process(html5ever::tendril::ByteTendril::from_slice(bytes));
     }
     pub fn finish(self) -> Doc {
         self.0.finish().into_doc()
@@ -473,10 +571,17 @@ impl StreamParser {
 }
 
 fn parse_plain(html: &str) -> Doc {
-    let sink = Sink { nodes: RefCell::new(vec![SNode { data: SData::Document, parent: NONE, kids: vec![] }]) };
-    parse_document(sink, ParseOpts::default()).one(html).into_doc()
+    let sink = Sink {
+        nodes: RefCell::new(vec![SNode {
+            data: SData::Document,
+            parent: NONE,
+            kids: vec![],
+        }]),
+    };
+    parse_document(sink, ParseOpts::default())
+        .one(html)
+        .into_doc()
 }
-
 
 /// Parse a whole document; returns the op stream of the <html> element.
 pub fn parse_doc(html: &str) -> String {
@@ -485,9 +590,19 @@ pub fn parse_doc(html: &str) -> String {
 
 /// Parse a fragment in the context of an element (innerHTML, insertAdjacentHTML).
 pub fn parse_frag(html: &str, context: &str) -> String {
-    let ctx = QualName::new(None, ns!(html), context.to_ascii_lowercase().as_str().into());
+    let ctx = QualName::new(
+        None,
+        ns!(html),
+        context.to_ascii_lowercase().as_str().into(),
+    );
     let dom = parse_fragment(RcDom::default(), ParseOpts::default(), ctx, vec![], false).one(html);
     // The fragment parser puts the result under a synthetic <html> root.
-    let kids: Vec<Handle> = dom.document.children.borrow().first().map(|r| r.children.borrow().clone()).unwrap_or_default();
+    let kids: Vec<Handle> = dom
+        .document
+        .children
+        .borrow()
+        .first()
+        .map(|r| r.children.borrow().clone())
+        .unwrap_or_default();
     Doc::from_handles(&kids).ops_json()
 }

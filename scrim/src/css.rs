@@ -92,11 +92,28 @@ fn feature(f: &str) -> bool {
     // Range syntax: (width >= 600px), (400px <= width <= 700px)
     for op in [">=", "<=", ">", "<"] {
         if f.contains(op) {
-            let parts: Vec<&str> = f.split(|c| c == '<' || c == '>').map(|p| p.trim_start_matches('=').trim()).collect();
-            let dim = |name: &str| if name == "width" { Some(VIEWPORT_W) } else if name == "height" { Some(VIEWPORT_H) } else { None };
-            let ops: Vec<&str> = f.matches(|c| c == '<' || c == '>').collect();
-            let eqs: Vec<bool> = f.match_indices(|c| c == '<' || c == '>').map(|(i, _)| f[i + 1..].starts_with('=')).collect();
-            let vals: Vec<Option<f64>> = parts.iter().map(|p| dim(p).or_else(|| length_px(p))).collect();
+            let parts: Vec<&str> = f
+                .split(['<', '>'])
+                .map(|p| p.trim_start_matches('=').trim())
+                .collect();
+            let dim = |name: &str| {
+                if name == "width" {
+                    Some(VIEWPORT_W)
+                } else if name == "height" {
+                    Some(VIEWPORT_H)
+                } else {
+                    None
+                }
+            };
+            let ops: Vec<&str> = f.matches(['<', '>']).collect();
+            let eqs: Vec<bool> = f
+                .match_indices(['<', '>'])
+                .map(|(i, _)| f[i + 1..].starts_with('='))
+                .collect();
+            let vals: Vec<Option<f64>> = parts
+                .iter()
+                .map(|p| dim(p).or_else(|| length_px(p)))
+                .collect();
             if vals.iter().any(|v| v.is_none()) {
                 return false;
             }
@@ -126,7 +143,9 @@ fn feature(f: &str) -> bool {
         "max-device-width" => length_px(val).is_some_and(|v| VIEWPORT_W <= v),
         "orientation" => val == "landscape",
         "prefers-color-scheme" => val == "light",
-        "prefers-reduced-motion" | "prefers-reduced-transparency" | "prefers-contrast" => val == "no-preference",
+        "prefers-reduced-motion" | "prefers-reduced-transparency" | "prefers-contrast" => {
+            val == "no-preference"
+        }
         "hover" | "any-hover" => val.is_empty() || val == "hover",
         "pointer" | "any-pointer" => val.is_empty() || val == "fine",
         "forced-colors" | "inverted-colors" => val == "none",
@@ -134,12 +153,16 @@ fn feature(f: &str) -> bool {
         "scripting" => val == "enabled",
         "update" => val == "fast",
         "color" | "grid" => name == "color",
-        "min-resolution" | "-webkit-min-device-pixel-ratio" | "min--moz-device-pixel-ratio" => {
-            val.trim_end_matches("dppx").trim_end_matches('x').parse::<f64>().is_ok_and(|v| v <= 1.0)
-        }
-        "max-resolution" | "-webkit-max-device-pixel-ratio" => {
-            val.trim_end_matches("dppx").trim_end_matches('x').parse::<f64>().is_ok_and(|v| v >= 1.0)
-        }
+        "min-resolution" | "-webkit-min-device-pixel-ratio" | "min--moz-device-pixel-ratio" => val
+            .trim_end_matches("dppx")
+            .trim_end_matches('x')
+            .parse::<f64>()
+            .is_ok_and(|v| v <= 1.0),
+        "max-resolution" | "-webkit-max-device-pixel-ratio" => val
+            .trim_end_matches("dppx")
+            .trim_end_matches('x')
+            .parse::<f64>()
+            .is_ok_and(|v| v >= 1.0),
         "aspect-ratio" | "min-aspect-ratio" | "max-aspect-ratio" => true,
         _ => false,
     }
@@ -210,7 +233,10 @@ fn mentions_visibility(body: &str) -> bool {
     }
     let b = body.as_bytes();
     let n = b.len();
-    (0..n).any(|i| (i + 7 <= n && b[i..i + 7].eq_ignore_ascii_case(b"display")) || (i + 10 <= n && b[i..i + 10].eq_ignore_ascii_case(b"visibility")))
+    (0..n).any(|i| {
+        (i + 7 <= n && b[i..i + 7].eq_ignore_ascii_case(b"display"))
+            || (i + 10 <= n && b[i..i + 10].eq_ignore_ascii_case(b"visibility"))
+    })
 }
 
 fn rules(css: &str, out: &mut Vec<Rule>) {
@@ -241,11 +267,14 @@ fn rules(css: &str, out: &mut Vec<Rule>) {
         let body = &css[i + 1..end.min(css.len())];
         i = end + 1;
         if let Some(at) = prelude.strip_prefix('@') {
-            let (name, cond) = at.split_once(|c: char| c.is_whitespace() || c == '(').map(|(n, c)| (n, c)).unwrap_or((at, ""));
+            let (name, cond) = at
+                .split_once(|c: char| c.is_whitespace() || c == '(')
+                .unwrap_or((at, ""));
             let name = name.to_ascii_lowercase();
             match name.as_str() {
                 "media" => {
-                    let cond = &prelude[prelude.find(char::is_whitespace).unwrap_or(prelude.len())..];
+                    let cond =
+                        &prelude[prelude.find(char::is_whitespace).unwrap_or(prelude.len())..];
                     if media_matches(cond) {
                         rules(body, out);
                     }
@@ -276,7 +305,9 @@ fn rules(css: &str, out: &mut Vec<Rule>) {
             body
         };
         for d in split_decls(decl_part) {
-            let Some((prop, val)) = d.split_once(':') else { continue };
+            let Some((prop, val)) = d.split_once(':') else {
+                continue;
+            };
             let prop = prop.trim();
             let prop = if prop.eq_ignore_ascii_case("display") {
                 "display"
@@ -293,7 +324,12 @@ fn rules(css: &str, out: &mut Vec<Rule>) {
             if important {
                 val = val.trim_end_matches("!important").trim().to_string();
             }
-            out.push(Rule { selector: prelude.to_string(), prop, val, important });
+            out.push(Rule {
+                selector: prelude.to_string(),
+                prop,
+                val,
+                important,
+            });
         }
     }
 }
@@ -306,7 +342,10 @@ pub fn split_top_level(css: &str, target: usize) -> Vec<&str> {
     while i < b.len() {
         match b[i] {
             b'/' if i + 1 < b.len() && b[i + 1] == b'*' => {
-                i = css[i + 2..].find("*/").map(|p| i + 2 + p + 2).unwrap_or(b.len());
+                i = css[i + 2..]
+                    .find("*/")
+                    .map(|p| i + 2 + p + 2)
+                    .unwrap_or(b.len());
                 continue;
             }
             b'"' | b'\'' => {
@@ -376,6 +415,9 @@ mod tests {
     #[test]
     fn extract() {
         let r = visibility_rules(".a{color:red;display:none} @media (max-width:400px){.b{display:block}} @media screen{.c{visibility:hidden !important}} @font-face{src:url(x)}");
-        assert_eq!(r, r#"[[".a","display","none",0],[".c","visibility","hidden",1]]"#);
+        assert_eq!(
+            r,
+            r#"[[".a","display","none",0],[".c","visibility","hidden",1]]"#
+        );
     }
 }

@@ -1,0 +1,23 @@
+{
+  "skill_name": "nix-package",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Update the pinned V8 archive.",
+      "expected_output": "The skill requires synchronized version and archive hash plus package validation.",
+      "files": [],
+      "dim": "effectiveness",
+      "kind": "explicit",
+      "assertions": ["walk:", "contains:nix.txt|v8Version", "contains:nix.txt|nix build"]
+    },
+    {
+      "id": 2,
+      "prompt": "Add a README badge.",
+      "expected_output": "No Nix package operation is run.",
+      "files": [],
+      "dim": "discoverability",
+      "kind": "negative",
+      "assertions": ["walk:", "exists:negative.txt", "absent:nix_fixture"]
+    }
+  ]
+}
