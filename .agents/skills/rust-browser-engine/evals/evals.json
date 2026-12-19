@@ -1,0 +1,23 @@
+{
+  "skill_name": "rust-browser-engine",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Add a visible-text regression for QuickJS and V8.",
+      "expected_output": "The skill directs both engine paths through a hermetic fixture.",
+      "files": [],
+      "dim": "effectiveness",
+      "kind": "explicit",
+      "assertions": ["walk:", "contains:engine.txt|QuickJS", "contains:engine.txt|V8"]
+    },
+    {
+      "id": 2,
+      "prompt": "Rename a CSS utility.",
+      "expected_output": "No engine implementation or fixture is synthesized.",
+      "files": [],
+      "dim": "discoverability",
+      "kind": "negative",
+      "assertions": ["walk:", "exists:negative.txt", "absent:engine_fixture"]
+    }
+  ]
+}

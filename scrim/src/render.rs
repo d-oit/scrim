@@ -41,13 +41,18 @@ impl NetProvider for ScrimNet {
     fn fetch(&self, _doc_id: usize, request: Request, handler: Box<dyn NetHandler>) {
         let url = request.url.to_string();
         if request.url.scheme() == "data" {
-            match data_url::DataUrl::process(&url).ok().and_then(|d| d.decode_to_vec().ok()) {
+            match data_url::DataUrl::process(&url)
+                .ok()
+                .and_then(|d| d.decode_to_vec().ok())
+            {
                 Some((body, _)) => handler.bytes(url, Bytes::from(body)),
                 None => handler.error(url, "bad data: URL".into()),
             }
             return;
         }
-        if !matches!(request.url.scheme(), "http" | "https") || request.method != blitz_traits::net::Method::GET {
+        if !matches!(request.url.scheme(), "http" | "https")
+            || request.method != blitz_traits::net::Method::GET
+        {
             handler.error(url, "not fetched".into());
             return;
         }
@@ -56,11 +61,18 @@ impl NetProvider for ScrimNet {
             return;
         }
         self.pending.fetch_add(1, Ordering::SeqCst);
-        let (net, pending, slots, done) = (self.net.clone(), self.pending.clone(), self.slots.clone(), self.done.clone());
+        let (net, pending, slots, done) = (
+            self.net.clone(),
+            self.pending.clone(),
+            self.slots.clone(),
+            self.done.clone(),
+        );
         std::thread::spawn(move || {
             {
                 let (lock, cv) = &*slots;
-                let mut busy = cv.wait_while(lock.lock().unwrap(), |n| *n >= MAX_FETCHES).unwrap();
+                let mut busy = cv
+                    .wait_while(lock.lock().unwrap(), |n| *n >= MAX_FETCHES)
+                    .unwrap();
                 *busy += 1;
             }
             match net.fetch("GET", &url, &[], None) {
@@ -80,19 +92,32 @@ impl NetProvider for ScrimNet {
 }
 
 /// Paint `html` (resolved against `base_url`) and return it as PNG bytes plus its size.
-pub fn screenshot(html: &str, base_url: &str, net: &Net, o: &Options) -> Result<(Vec<u8>, u32, u32), String> {
+pub fn screenshot(
+    html: &str,
+    base_url: &str,
+    net: &Net,
+    o: &Options,
+) -> Result<(Vec<u8>, u32, u32), String> {
     let prof = std::env::var_os("SCRIM_PROFILE").is_some();
     let tp = Instant::now();
     let lap = |what: &str, t: &mut Instant| {
         if prof {
-            eprintln!("[prof] render {what} {:.1} ms", t.elapsed().as_secs_f64() * 1e3);
+            eprintln!(
+                "[prof] render {what} {:.1} ms",
+                t.elapsed().as_secs_f64() * 1e3
+            );
         }
         *t = Instant::now();
     };
     let mut tl = tp;
     let pending = Arc::new(AtomicUsize::new(0));
     let done: Arc<(std::sync::Mutex<u64>, std::sync::Condvar)> = Arc::new(Default::default());
-    let provider = Arc::new(ScrimNet { net: net.clone(), pending: pending.clone(), slots: Arc::new(Default::default()), done: done.clone() });
+    let provider = Arc::new(ScrimNet {
+        net: net.clone(),
+        pending: pending.clone(),
+        slots: Arc::new(Default::default()),
+        done: done.clone(),
+    });
     let fonts = crate::fonts::context_for(html);
     lap("fonts", &mut tl);
     let mut doc = HtmlDocument::from_html(
@@ -122,7 +147,10 @@ pub fn screenshot(html: &str, base_url: &str, net: &Net, o: &Options) -> Result<
             if left.is_zero() {
                 break;
             }
-            guard = cv.wait_timeout(guard, left.min(Duration::from_millis(50))).unwrap().0;
+            guard = cv
+                .wait_timeout(guard, left.min(Duration::from_millis(50)))
+                .unwrap()
+                .0;
         }
     }
     lap("net+resolve loop", &mut tl);
@@ -132,7 +160,13 @@ pub fn screenshot(html: &str, base_url: &str, net: &Net, o: &Options) -> Result<
         {
             // The page's scroll height, as Blitz's own viewport scrolling computes it.
             let root = doc.as_ref().root_element();
-            (root.final_layout().size.height.max(root.scroll_height()).ceil() as u32).clamp(o.height, MAX_HEIGHT)
+            (root
+                .final_layout()
+                .size
+                .height
+                .max(root.scroll_height())
+                .ceil() as u32)
+                .clamp(o.height, MAX_HEIGHT)
         }
     } else {
         o.height
@@ -140,7 +174,13 @@ pub fn screenshot(html: &str, base_url: &str, net: &Net, o: &Options) -> Result<
     let (w, h) = (o.width, height);
     let rgba = render_to_buffer::<VelloCpuImageRenderer, _>(
         |scene| {
-            scene.fill(Fill::NonZero, Default::default(), Color::WHITE, Default::default(), &Rect::new(0.0, 0.0, w as f64, h as f64));
+            scene.fill(
+                Fill::NonZero,
+                Default::default(),
+                Color::WHITE,
+                Default::default(),
+                &Rect::new(0.0, 0.0, w as f64, h as f64),
+            );
             paint_scene(scene, doc.as_mut(), 1.0, w, h, 0, 0);
         },
         w,

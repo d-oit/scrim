@@ -1,7 +1,7 @@
 //! Page lifecycle and event loop: one QuickJS runtime per document, host functions for the JS
 //! side (network, parsing, cookies, history), and a settle loop that runs timers in virtual time.
-use crate::{css, html, net::Net};
 use crate::js::Js;
+use crate::{css, html, net::Net};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::rc::Rc;
@@ -123,27 +123,47 @@ impl Session {
             pending_frames: vec![],
             clock_start: Instant::now(),
             skipped: 0.0,
-            epoch_ms: SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs_f64() * 1000.0,
+            epoch_ms: SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_secs_f64()
+                * 1000.0,
             history: vec![],
             hindex: 0,
             console: vec![],
             storage: HashMap::new(),
             dialog_accept: true,
             deterministic: false,
-            seed: SystemTime::now().duration_since(UNIX_EPOCH).unwrap().subsec_nanos() as f64,
+            seed: SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .subsec_nanos() as f64,
             seq: 0,
             outstanding: VecDeque::new(),
             doc_start: None,
             restoring: false,
         };
-        Session { host: Rc::new(RefCell::new(host)), rx, js: RefCell::new(None), frames: vec![], url: "about:blank".into(), status: 0, buffer: BTreeMap::new(), lazy: None }
+        Session {
+            host: Rc::new(RefCell::new(host)),
+            rx,
+            js: RefCell::new(None),
+            frames: vec![],
+            url: "about:blank".into(),
+            status: 0,
+            buffer: BTreeMap::new(),
+            lazy: None,
+        }
     }
 
     /// Load a document (navigation). Blocks on the network; does not settle.
     pub fn navigate(&mut self, nav: Nav) -> Result<(), String> {
         let cur = self.current_url();
         let base = Url::parse(&cur).ok();
-        let target = match base.as_ref().and_then(|b| b.join(&nav.url).ok()).or_else(|| Url::parse(&nav.url).ok()) {
+        let target = match base
+            .as_ref()
+            .and_then(|b| b.join(&nav.url).ok())
+            .or_else(|| Url::parse(&nav.url).ok())
+        {
             Some(u) => u,
             None => return Err(format!("bad url {}", nav.url)),
         };
@@ -179,7 +199,10 @@ impl Session {
         if let Some(ct) = &nav.content_type {
             headers.push(("content-type".to_string(), ct.clone()));
         }
-        headers.push(("accept".to_string(), "text/html,application/xhtml+xml,*/*;q=0.8".to_string()));
+        headers.push((
+            "accept".to_string(),
+            "text/html,application/xhtml+xml,*/*;q=0.8".to_string(),
+        ));
         // Fetch and parse on a worker thread while this thread prepares a JS context (dropped
         // again if the page turns out to run no JavaScript); start subresource loads at once.
         let prof = std::env::var_os("SCRIM_PROFILE").is_some();
@@ -187,7 +210,12 @@ impl Session {
         *self.js.borrow_mut() = None; // drop the previous document's heap before making a new one
         let (hint_tx, hint_rx) = channel::<bool>();
         let worker = {
-            let (net, target, method, body) = (net.clone(), target.to_string(), nav.method.clone(), nav.body.clone());
+            let (net, target, method, body) = (
+                net.clone(),
+                target.to_string(),
+                nav.method.clone(),
+                nav.body.clone(),
+            );
             std::thread::spawn(move || {
                 crate::qos::critical();
                 // The parser runs on its own thread and consumes the body while it downloads.
@@ -220,16 +248,30 @@ impl Session {
                     }
                     let _ = ctx.send(c.to_vec());
                 };
-                let fetched = net.fetch_streaming(&method, &target, &headers, body.map(|b| b.into_bytes()), &mut on_chunk);
-                if std::env::var_os("SCRIM_PROFILE").is_some() { eprintln!("[prof] body received {:.1} ms", tp.elapsed().as_secs_f64() * 1e3); }
+                let fetched = net.fetch_streaming(
+                    &method,
+                    &target,
+                    &headers,
+                    body.map(|b| b.into_bytes()),
+                    &mut on_chunk,
+                );
+                if std::env::var_os("SCRIM_PROFILE").is_some() {
+                    eprintln!(
+                        "[prof] body received {:.1} ms",
+                        tp.elapsed().as_secs_f64() * 1e3
+                    );
+                }
                 drop(on_chunk);
                 drop(ctx);
                 drop(stx);
                 let _ = hint_tx.send(hinted); // no-op if already sent
-                // Body complete: start the style preload scan while the parser finishes.
+                                              // Body complete: start the style preload scan while the parser finishes.
                 let (final_url, status, html_src, streamed_ok) = match fetched {
                     Ok(r) => {
-                        let ct = r.header("content-type").unwrap_or("text/html").to_ascii_lowercase();
+                        let ct = r
+                            .header("content-type")
+                            .unwrap_or("text/html")
+                            .to_ascii_lowercase();
                         let (url, status) = (r.url.clone(), r.status);
                         let text = r.into_text();
                         if ct.contains("html") || ct.is_empty() {
@@ -238,16 +280,30 @@ impl Session {
                             (url, status, format!("<pre>{}</pre>", escape(&text)), false)
                         }
                     }
-                    Err(e) => (target.clone(), 0, format!("<p>Navigation failed: {}</p>", escape(&e)), false),
+                    Err(e) => (
+                        target.clone(),
+                        0,
+                        format!("<p>Navigation failed: {}</p>", escape(&e)),
+                        false,
+                    ),
                 };
                 let streamed = parser.join().map_err(|_| "parser panicked".to_string());
-                let doc = if streamed_ok { streamed } else { Ok(html::parse_document_arena(&html_src)) };
+                let doc = if streamed_ok {
+                    streamed
+                } else {
+                    Ok(html::parse_document_arena(&html_src))
+                };
                 let scan = match pre.join() {
                     Ok(p) if streamed_ok => p.finish(),
                     _ => Default::default(),
                 };
                 let doc = doc?;
-                if std::env::var_os("SCRIM_PROFILE").is_some() { eprintln!("[prof] body+parse done {:.1} ms", tp.elapsed().as_secs_f64() * 1e3); }
+                if std::env::var_os("SCRIM_PROFILE").is_some() {
+                    eprintln!(
+                        "[prof] body+parse done {:.1} ms",
+                        tp.elapsed().as_secs_f64() * 1e3
+                    );
+                }
                 for u in crate::native::subresources(&doc, &final_url) {
                     net.prefetch(u);
                 }
@@ -255,13 +311,31 @@ impl Session {
             })
         };
         let spec_js = if hint_rx.recv().unwrap_or(true) {
-            Some(Js::quick(self.host.clone(), net.clone()).and_then(|mut js| js.add_frame(0).map(|_| js)))
+            Some(
+                Js::quick(self.host.clone(), net.clone())
+                    .and_then(|mut js| js.add_frame(0).map(|_| js)),
+            )
         } else {
             None
         };
-        if prof { eprintln!("[prof] js context (parallel) {:.1} ms", tf.elapsed().as_secs_f64() * 1e3); }
-        let (final_url, status, doc, html_len, parse_t, scan) = worker.join().map_err(|_| "document worker panicked".to_string())??;
-        if prof { eprintln!("[prof] fetch+parse {:.1} ms (streamed {:.1} ms, {} bytes, {} nodes)", tf.elapsed().as_secs_f64() * 1e3, parse_t.as_secs_f64() * 1e3, html_len, doc.nodes.len()); }
+        if prof {
+            eprintln!(
+                "[prof] js context (parallel) {:.1} ms",
+                tf.elapsed().as_secs_f64() * 1e3
+            );
+        }
+        let (final_url, status, doc, html_len, parse_t, scan) = worker
+            .join()
+            .map_err(|_| "document worker panicked".to_string())??;
+        if prof {
+            eprintln!(
+                "[prof] fetch+parse {:.1} ms (streamed {:.1} ms, {} bytes, {} nodes)",
+                tf.elapsed().as_secs_f64() * 1e3,
+                parse_t.as_secs_f64() * 1e3,
+                html_len,
+                doc.nodes.len()
+            );
+        }
         // History entry.
         {
             let mut h = self.host.borrow_mut();
@@ -270,7 +344,11 @@ impl Session {
             h.pending_frames.clear();
             h.outstanding.clear();
             let doc = h.gen;
-            let e = Entry { url: final_url.clone(), doc, state: "null".into() };
+            let e = Entry {
+                url: final_url.clone(),
+                doc,
+                state: "null".into(),
+            };
             if let Some(i) = nav.reload_index {
                 h.history[i] = e;
                 h.hindex = i;
@@ -278,7 +356,11 @@ impl Session {
                 let i = h.hindex;
                 h.history[i] = e;
             } else {
-                let i = if h.history.is_empty() { 0 } else { h.hindex + 1 };
+                let i = if h.history.is_empty() {
+                    0
+                } else {
+                    h.hindex + 1
+                };
                 h.history.truncate(i);
                 h.history.push(e);
                 h.hindex = i;
@@ -289,11 +371,18 @@ impl Session {
         self.lazy = None;
         self.url = final_url.clone();
         self.status = status;
-        self.frames.push(Frame { url: final_url.clone() });
+        self.frames.push(Frame {
+            url: final_url.clone(),
+        });
         if std::env::var_os("SCRIM_NO_NATIVE").is_none() && crate::native::script_free(&doc) {
             // No JavaScript runs while loading: keep the tree, start no JS engine.
             let prescan = Some(scan);
-            self.lazy = Some(Lazy { doc, referrer, text: None, prescan });
+            self.lazy = Some(Lazy {
+                doc,
+                referrer,
+                text: None,
+                prescan,
+            });
             return Ok(());
         }
         // A document that loads megabytes of JavaScript runs on V8.
@@ -301,7 +390,10 @@ impl Session {
         let mut ready = spec_js.transpose()?;
         let weight = crate::native::script_bytes(&doc, &final_url, &net);
         if std::env::var_os("SCRIM_PROFILE").is_some() {
-            eprintln!("[prof] js context + script sizes {:.1} ms ({weight} bytes)", tw.elapsed().as_secs_f64() * 1e3);
+            eprintln!(
+                "[prof] js context + script sizes {:.1} ms ({weight} bytes)",
+                tw.elapsed().as_secs_f64() * 1e3
+            );
         }
         if weight > crate::js::HEAVY_JS_BYTES {
             let mut js = Js::for_weight(self.host.clone(), net.clone(), weight)?;
@@ -312,7 +404,12 @@ impl Session {
     }
 
     /// Build the JS DOM for the current document (at load, or later for a lazy one).
-    fn start_js(&mut self, doc: html::Doc, referrer: &str, ready: Option<Js>) -> Result<(), String> {
+    fn start_js(
+        &mut self,
+        doc: html::Doc,
+        referrer: &str,
+        ready: Option<Js>,
+    ) -> Result<(), String> {
         let net = self.host.borrow().net.clone();
         let prof = std::env::var_os("SCRIM_PROFILE").is_some();
         let js = match ready {
@@ -321,7 +418,12 @@ impl Session {
                 let t = Instant::now();
                 let mut js = Js::quick(self.host.clone(), net)?;
                 js.add_frame(0)?;
-                if prof { eprintln!("[prof] runtime+bundle {:.1} ms", t.elapsed().as_secs_f64() * 1e3); }
+                if prof {
+                    eprintln!(
+                        "[prof] runtime+bundle {:.1} ms",
+                        t.elapsed().as_secs_f64() * 1e3
+                    );
+                }
                 js
             }
         };
@@ -336,7 +438,12 @@ impl Session {
         if let Some(js) = self.js.borrow_mut().as_mut() {
             js.collect_garbage();
         }
-        if prof { eprintln!("[prof] build+scripts {:.1} ms", t.elapsed().as_secs_f64() * 1e3); }
+        if prof {
+            eprintln!(
+                "[prof] build+scripts {:.1} ms",
+                t.elapsed().as_secs_f64() * 1e3
+            );
+        }
         Ok(())
     }
 
@@ -356,9 +463,15 @@ impl Session {
         let l = self.lazy.as_mut()?;
         if l.text.is_none() {
             let t = Instant::now();
-            let (page, styles) = crate::native::Page::new(&l.doc, &url, &net, l.prescan.take().unwrap_or_default());
+            let (page, styles) =
+                crate::native::Page::new(&l.doc, &url, &net, l.prescan.take().unwrap_or_default());
             l.text = Some(page.text(&styles));
-            if std::env::var_os("SCRIM_PROFILE").is_some() { eprintln!("[prof] native cascade+text {:.1} ms", t.elapsed().as_secs_f64() * 1e3); }
+            if std::env::var_os("SCRIM_PROFILE").is_some() {
+                eprintln!(
+                    "[prof] native cascade+text {:.1} ms",
+                    t.elapsed().as_secs_f64() * 1e3
+                );
+            }
         }
         l.text.clone()
     }
@@ -376,19 +489,26 @@ impl Session {
             None => return,
         };
         for e in errs {
-            self.host.borrow_mut().console.push(format!("[error] job: {e}"));
+            self.host
+                .borrow_mut()
+                .console
+                .push(format!("[error] job: {e}"));
         }
     }
 
     fn load_frames(&mut self) -> Result<(), String> {
-        let pending: Vec<(usize, String)> = std::mem::take(&mut self.host.borrow_mut().pending_frames);
+        let pending: Vec<(usize, String)> =
+            std::mem::take(&mut self.host.borrow_mut().pending_frames);
         for (id, src) in pending {
             let url = match Url::parse(&self.url).and_then(|b| b.join(&src)) {
                 Ok(u) => u.to_string(),
                 Err(_) => continue,
             };
             let net = self.host.borrow().net.clone();
-            let html_src = net.fetch("GET", &url, &[], None).map(|r| r.text()).unwrap_or_default();
+            let html_src = net
+                .fetch("GET", &url, &[], None)
+                .map(|r| r.text())
+                .unwrap_or_default();
             let idx = self.frames.len();
             match self.js.borrow_mut().as_mut() {
                 Some(js) => js.add_frame(idx)?,
@@ -420,7 +540,14 @@ impl Session {
             self.call(0, "__scrim.popstate", &[e.url, e.state])?;
             Ok(())
         } else {
-            self.navigate(Nav { url: e.url, method: "GET".into(), body: None, content_type: None, replace: false, reload_index: Some(target) })
+            self.navigate(Nav {
+                url: e.url,
+                method: "GET".into(),
+                body: None,
+                content_type: None,
+                replace: false,
+                reload_index: Some(target),
+            })
         }
     }
 
@@ -438,7 +565,11 @@ impl Session {
         let mut v0 = self.host.borrow().now();
         let prof = std::env::var_os("SCRIM_PROFILE").is_some();
         if prof {
-            let _ = self.call(0, "__scrim.agent.eval", &["__scrim.profiling = true".into()]);
+            let _ = self.call(
+                0,
+                "__scrim.agent.eval",
+                &["__scrim.profiling = true".into()],
+            );
             // SCRIM_DOMPROF=<file>: a script that wraps DOM methods to time them (profiling only).
             if let Some(f) = std::env::var_os("SCRIM_DOMPROF") {
                 if let Ok(src) = std::fs::read_to_string(f) {
@@ -453,70 +584,81 @@ impl Session {
             *t = Instant::now();
         }
         let result = (|| -> Result<(), String> {
-        while real0.elapsed() < Duration::from_millis(REAL_BUDGET_MS) {
-            acc[4] += 1.0;
-            tick = Instant::now();
-            self.run_jobs();
-            lap(&mut acc, 0, &mut tick);
-            let nav = self.host.borrow_mut().pending_nav.take();
-            if let Some(nav) = nav {
-                self.navigate(nav)?;
-                v0 = self.host.borrow().now();
-                continue;
-            }
-            let trav = self.host.borrow_mut().pending_traverse.take();
-            if let Some(d) = trav {
-                self.traverse(d)?;
-                v0 = self.host.borrow().now();
-                continue;
-            }
-            if !self.host.borrow().pending_frames.is_empty() {
-                self.load_frames()?;
-                continue;
-            }
-            // Network completions.
-            let delivered = self.pump(None);
-            lap(&mut acc, 1, &mut tick);
-            if delivered {
-                continue;
-            }
-            // One macrotask per frame.
-            let now = self.host.borrow().now();
-            let mut next = f64::INFINITY;
-            let mut ran = false;
-            for i in 0..self.frames.len() {
-                let r: f64 = self.call(i, "__scrim.runDue", &[now.to_string()])?.parse().unwrap_or(-1.0);
-                if r == -2.0 {
-                    ran = true;
-                } else if r >= 0.0 {
-                    next = next.min(r);
+            while real0.elapsed() < Duration::from_millis(REAL_BUDGET_MS) {
+                acc[4] += 1.0;
+                tick = Instant::now();
+                self.run_jobs();
+                lap(&mut acc, 0, &mut tick);
+                let nav = self.host.borrow_mut().pending_nav.take();
+                if let Some(nav) = nav {
+                    self.navigate(nav)?;
+                    v0 = self.host.borrow().now();
+                    continue;
                 }
-            }
-            lap(&mut acc, 2, &mut tick);
-            if ran {
-                continue;
-            }
-            let inflight: usize = self.host.borrow().inflight.iter().sum();
-            if inflight > 0 {
-                let wait = if next.is_finite() && !self.host.borrow().deterministic { (next - now).clamp(1.0, 50.0) } else { 50.0 };
-                self.pump(Some(Duration::from_millis(wait as u64)));
-                lap(&mut acc, 3, &mut tick);
-                continue;
-            }
-            if next.is_finite() && next - v0 <= VIRTUAL_BUDGET_MS {
-                let mut h = self.host.borrow_mut();
-                let n = h.now();
-                if next > n {
-                    h.skipped += next - n;
+                let trav = self.host.borrow_mut().pending_traverse.take();
+                if let Some(d) = trav {
+                    self.traverse(d)?;
+                    v0 = self.host.borrow().now();
+                    continue;
                 }
-                continue;
+                if !self.host.borrow().pending_frames.is_empty() {
+                    self.load_frames()?;
+                    continue;
+                }
+                // Network completions.
+                let delivered = self.pump(None);
+                lap(&mut acc, 1, &mut tick);
+                if delivered {
+                    continue;
+                }
+                // One macrotask per frame.
+                let now = self.host.borrow().now();
+                let mut next = f64::INFINITY;
+                let mut ran = false;
+                for i in 0..self.frames.len() {
+                    let r: f64 = self
+                        .call(i, "__scrim.runDue", &[now.to_string()])?
+                        .parse()
+                        .unwrap_or(-1.0);
+                    if r == -2.0 {
+                        ran = true;
+                    } else if r >= 0.0 {
+                        next = next.min(r);
+                    }
+                }
+                lap(&mut acc, 2, &mut tick);
+                if ran {
+                    continue;
+                }
+                let inflight: usize = self.host.borrow().inflight.iter().sum();
+                if inflight > 0 {
+                    let wait = if next.is_finite() && !self.host.borrow().deterministic {
+                        (next - now).clamp(1.0, 50.0)
+                    } else {
+                        50.0
+                    };
+                    self.pump(Some(Duration::from_millis(wait as u64)));
+                    lap(&mut acc, 3, &mut tick);
+                    continue;
+                }
+                if next.is_finite() && next - v0 <= VIRTUAL_BUDGET_MS {
+                    let mut h = self.host.borrow_mut();
+                    let n = h.now();
+                    if next > n {
+                        h.skipped += next - n;
+                    }
+                    continue;
+                }
+                break;
             }
-            break;
-        }
-        Ok(())
+            Ok(())
         })();
         if prof {
-            let _ = self.call(0, "__scrim.agent.eval", &["__scrim.profiling = false".into()]);
+            let _ = self.call(
+                0,
+                "__scrim.agent.eval",
+                &["__scrim.profiling = false".into()],
+            );
             if let Ok(top) = self.call(0, "__scrim.profDump", &[]) {
                 eprintln!("[prof] slowest macrotasks:\n{top}");
             }
@@ -552,7 +694,9 @@ impl Session {
             loop {
                 let head = self.host.borrow().outstanding.front().copied();
                 let Some(seq) = head else { break };
-                let Some(d) = self.buffer.remove(&seq) else { break };
+                let Some(d) = self.buffer.remove(&seq) else {
+                    break;
+                };
                 self.host.borrow_mut().outstanding.pop_front();
                 delivered |= self.deliver(d);
                 self.run_jobs();
@@ -578,11 +722,25 @@ impl Session {
     pub fn import_state(&mut self, v: &serde_json::Value) {
         let mut h = self.host.borrow_mut();
         *h.net.jar.lock().unwrap() = crate::net::Jar::from_value(&v["jar"]);
-        h.storage = v["storage"].as_object().map(|o| o.iter().map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_string())).collect()).unwrap_or_default();
+        h.storage = v["storage"]
+            .as_object()
+            .map(|o| {
+                o.iter()
+                    .map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_string()))
+                    .collect()
+            })
+            .unwrap_or_default();
         h.gen = v["gen"].as_u64().unwrap_or(0);
         h.hindex = v["hindex"].as_u64().unwrap_or(0) as usize;
-        h.history = v["history"].as_array().into_iter().flatten()
-            .map(|e| Entry { url: e[0].as_str().unwrap_or("").into(), doc: e[1].as_u64().unwrap_or(0), state: e[2].as_str().unwrap_or("null").into() })
+        h.history = v["history"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|e| Entry {
+                url: e[0].as_str().unwrap_or("").into(),
+                doc: e[1].as_u64().unwrap_or(0),
+                state: e[2].as_str().unwrap_or("null").into(),
+            })
             .collect();
     }
 
@@ -597,7 +755,11 @@ impl Session {
             }
         }
         if d.frame < self.frames.len() {
-            let _ = self.call(d.frame, "__scrim.onFetch", &[d.id.to_string(), d.meta, d.body]);
+            let _ = self.call(
+                d.frame,
+                "__scrim.onFetch",
+                &[d.id.to_string(), d.meta, d.body],
+            );
             return true;
         }
         false
@@ -704,7 +866,11 @@ pub fn host_call(host: &Rc<RefCell<Host>>, frame: usize, name: &str, a: Args) ->
             }
             Ret::Undef
         }
-        "cookieGet" => Ret::S(Url::parse(&a.s(0)).map(|u| host.borrow().net.jar.lock().unwrap().header(&u, true)).unwrap_or_default()),
+        "cookieGet" => Ret::S(
+            Url::parse(&a.s(0))
+                .map(|u| host.borrow().net.jar.lock().unwrap().header(&u, true))
+                .unwrap_or_default(),
+        ),
         "cookieSet" => {
             if let Ok(u) = Url::parse(&a.s(0)) {
                 host.borrow().net.jar.lock().unwrap().set(&u, &a.s(1), true);
@@ -715,7 +881,12 @@ pub fn host_call(host: &Rc<RefCell<Host>>, frame: usize, name: &str, a: Args) ->
             let (op, key) = (a.s(0), a.s(1));
             let mut h = host.borrow_mut();
             match op.as_str() {
-                "get" => h.storage.get(&key).cloned().map(Ret::S).unwrap_or(Ret::Undef),
+                "get" => h
+                    .storage
+                    .get(&key)
+                    .cloned()
+                    .map(Ret::S)
+                    .unwrap_or(Ret::Undef),
                 "set" => {
                     h.storage.insert(key, a.s(2));
                     Ret::Undef
@@ -725,7 +896,8 @@ pub fn host_call(host: &Rc<RefCell<Host>>, frame: usize, name: &str, a: Args) ->
                     Ret::Undef
                 }
                 "keys" => {
-                    let ks: Vec<&String> = h.storage.keys().filter(|k| k.starts_with(&key)).collect();
+                    let ks: Vec<&String> =
+                        h.storage.keys().filter(|k| k.starts_with(&key)).collect();
                     Ret::S(serde_json::to_string(&ks).unwrap())
                 }
                 _ => Ret::Undef,
@@ -738,7 +910,14 @@ pub fn host_call(host: &Rc<RefCell<Host>>, frame: usize, name: &str, a: Args) ->
         }
         "navigate" => {
             if frame == 0 {
-                host.borrow_mut().pending_nav = Some(Nav { url: a.s(0), method: a.s(1), body: a.opt(2), content_type: a.opt(3), replace: a.b(4), reload_index: None });
+                host.borrow_mut().pending_nav = Some(Nav {
+                    url: a.s(0),
+                    method: a.s(1),
+                    body: a.opt(2),
+                    content_type: a.opt(3),
+                    replace: a.b(4),
+                    reload_index: None,
+                });
             }
             Ret::Undef
         }
@@ -746,7 +925,11 @@ pub fn host_call(host: &Rc<RefCell<Host>>, frame: usize, name: &str, a: Args) ->
             if frame == 0 {
                 let mut h = host.borrow_mut();
                 let doc = h.gen;
-                let e = Entry { url: a.s(0), doc, state: a.s(1) };
+                let e = Entry {
+                    url: a.s(0),
+                    doc,
+                    state: a.s(1),
+                };
                 if a.b(2) {
                     let i = h.hindex;
                     if let Some(cur) = h.history.get_mut(i) {
@@ -787,25 +970,46 @@ pub fn host_call(host: &Rc<RefCell<Host>>, frame: usize, name: &str, a: Args) ->
             }
             h.inflight[frame] += 1;
             let (id, method, url) = (a.f(0), a.s(1), a.s(2));
-            let hdrs: Vec<(String, String)> = serde_json::from_str::<Vec<(String, String)>>(&a.s(3)).unwrap_or_default();
+            let hdrs: Vec<(String, String)> =
+                serde_json::from_str::<Vec<(String, String)>>(&a.s(3)).unwrap_or_default();
             let body = a.opt(4).map(|b| b.into_bytes());
             std::thread::spawn(move || {
                 let (meta, text) = fetch_result(&net, &method, &url, &hdrs, body);
-                let _ = tx.send(FetchDone { gen, seq, frame, id, meta, body: text });
+                let _ = tx.send(FetchDone {
+                    gen,
+                    seq,
+                    frame,
+                    id,
+                    meta,
+                    body: text,
+                });
             });
             Ret::Undef
         }
         "fetchSync" => {
             let net = host.borrow().net.clone();
-            let hdrs: Vec<(String, String)> = serde_json::from_str::<Vec<(String, String)>>(&a.s(2)).unwrap_or_default();
-            let (meta, text) = fetch_result(&net, &a.s(0), &a.s(1), &hdrs, a.opt(3).map(|b| b.into_bytes()));
+            let hdrs: Vec<(String, String)> =
+                serde_json::from_str::<Vec<(String, String)>>(&a.s(2)).unwrap_or_default();
+            let (meta, text) = fetch_result(
+                &net,
+                &a.s(0),
+                &a.s(1),
+                &hdrs,
+                a.opt(3).map(|b| b.into_bytes()),
+            );
             Ret::List(vec![meta, text])
         }
         _ => Ret::Undef,
     }
 }
 
-fn fetch_result(net: &Net, method: &str, url: &str, headers: &[(String, String)], body: Option<Vec<u8>>) -> (String, String) {
+fn fetch_result(
+    net: &Net,
+    method: &str,
+    url: &str,
+    headers: &[(String, String)],
+    body: Option<Vec<u8>>,
+) -> (String, String) {
     match net.fetch(method, url, headers, body) {
         Ok(r) => {
             let meta = serde_json::json!({"status": r.status, "url": r.url, "headers": r.headers, "redirected": r.redirected});
@@ -816,5 +1020,7 @@ fn fetch_result(net: &Net, method: &str, url: &str, headers: &[(String, String)]
 }
 
 fn escape(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
 }

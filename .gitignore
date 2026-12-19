@@ -2,3 +2,6 @@
 scrim/target/
 .cargo-home/
 .DS_Store
+.do-harness/
+__pycache__/
+*.py[cod]

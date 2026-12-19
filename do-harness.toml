@@ -1,0 +1,96 @@
+schema-version = 1
+language = "rust"
+contract_version = "0.1.0"
+
+[hooks]
+pre-commit = ["fmt", "guides", "skill-eval"]
+pre-push = ["fmt", "check", "clippy", "test", "guides", "skill-eval", "workflows", "smoke", "nix"]
+
+[signal-sets]
+feedback = ["fmt", "check", "guides", "skill-eval"]
+verification = ["fmt", "check", "clippy", "test", "guides", "skill-eval", "workflows", "smoke", "nix", "release", "rust-browser-engine", "scrim-smoke-test", "nix-package", "github-actions-workflow", "cargo-dependency-update"]
+main = ["fmt", "check", "clippy", "test", "guides", "skill-eval", "workflows", "smoke", "nix", "release", "rust-browser-engine", "scrim-smoke-test", "nix-package", "github-actions-workflow", "cargo-dependency-update"]
+release = ["fmt", "check", "clippy", "test", "guides", "skill-eval", "workflows", "smoke", "nix", "release"]
+
+[[sensors]]
+name = "fmt"
+argv = ["cargo", "fmt", "--manifest-path", "scrim/Cargo.toml", "--", "--check"]
+when-changed = ["**/*.rs", "scrim/Cargo.toml", "scrim/Cargo.lock"]
+
+[[sensors]]
+name = "test"
+timeout = 1200
+argv = ["cargo", "test", "--locked", "--manifest-path", "scrim/Cargo.toml"]
+when-changed = ["scrim/src/**", "scrim/js/**", "scrim/Cargo.toml", "scrim/Cargo.lock"]
+
+[[sensors]]
+name = "check"
+timeout = 1200
+argv = ["cargo", "check", "--locked", "--manifest-path", "scrim/Cargo.toml"]
+when-changed = ["scrim/src/**", "scrim/js/**", "scrim/Cargo.toml", "scrim/Cargo.lock"]
+
+[[sensors]]
+name = "clippy"
+timeout = 1200
+argv = ["cargo", "clippy", "--locked", "--manifest-path", "scrim/Cargo.toml", "--all-targets", "--", "-D", "warnings"]
+when-changed = ["scrim/src/**", "scrim/js/**", "scrim/Cargo.toml", "scrim/Cargo.lock"]
+
+[[sensors]]
+name = "guides"
+argv = ["do-harness", "lint", "--strict"]
+when-changed = ["AGENTS.md", ".agents/skills/**", "do-harness.toml"]
+
+[[sensors]]
+name = "workflows"
+timeout = 300
+argv = ["python3", "scripts/check-workflows.py"]
+when-changed = [".github/**", "do-harness.toml"]
+
+[[sensors]]
+name = "smoke"
+timeout = 1200
+argv = ["python3", "scripts/check_smoke.py"]
+when-changed = ["scrim/src/**", "scrim/js/**", "scrim/Cargo.toml", "scrim/Cargo.lock", "nix/smoke.py"]
+
+[[sensors]]
+name = "nix"
+timeout = 1200
+argv = ["python3", "scripts/check_nix.py"]
+when-changed = ["flake.nix", "flake.lock", "nix/**", "scrim/Cargo.toml", "scrim/Cargo.lock", ".github/workflows/nix.yml"]
+
+[[sensors]]
+name = "release"
+timeout = 300
+argv = ["python3", "-m", "unittest", "scripts/test_release_version.py"]
+when-changed = ["scripts/release_version.py", "scripts/test_release_version.py", "scrim/Cargo.toml", "scrim/Cargo.lock", ".github/workflows/release.yml", ".github/workflows/auto-release.yml"]
+
+[[sensors]]
+name = "skill-eval"
+timeout = 300
+argv = ["python3", ".agents/skills/skill-eval/scripts/eval_skills.py"]
+when-changed = [".agents/skills/**", "AGENTS.md"]
+
+[[sensors]]
+name = "rust-browser-engine"
+argv = ["python3", ".agents/skills/skill-creator/scripts/quick_validate.py", ".agents/skills/rust-browser-engine"]
+when-changed = [".agents/skills/rust-browser-engine/**", "scrim/src/**", "scrim/js/**"]
+
+[[sensors]]
+name = "scrim-smoke-test"
+argv = ["python3", ".agents/skills/skill-creator/scripts/quick_validate.py", ".agents/skills/scrim-smoke-test"]
+when-changed = [".agents/skills/scrim-smoke-test/**", "nix/smoke.py", ".github/workflows/build.yml"]
+
+[[sensors]]
+name = "nix-package"
+argv = ["python3", ".agents/skills/skill-creator/scripts/quick_validate.py", ".agents/skills/nix-package"]
+when-changed = [".agents/skills/nix-package/**", "flake.nix", "flake.lock", "nix/**", ".github/workflows/nix.yml"]
+
+[[sensors]]
+name = "github-actions-workflow"
+argv = ["python3", ".agents/skills/skill-creator/scripts/quick_validate.py", ".agents/skills/github-actions-workflow"]
+when-changed = [".agents/skills/github-actions-workflow/**", ".github/**"]
+
+[[sensors]]
+name = "cargo-dependency-update"
+argv = ["python3", ".agents/skills/skill-creator/scripts/quick_validate.py", ".agents/skills/cargo-dependency-update"]
+when-changed = [".agents/skills/cargo-dependency-update/**", "scrim/Cargo.toml", "scrim/Cargo.lock"]

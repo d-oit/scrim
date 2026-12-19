@@ -1,0 +1,23 @@
+{
+  "skill_name": "cargo-dependency-update",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Update rusty_v8.",
+      "expected_output": "The skill requires synchronized manifest, build-dependency, lock, and Nix archive updates.",
+      "files": [],
+      "dim": "effectiveness",
+      "kind": "explicit",
+      "assertions": ["walk:", "contains:dependency.txt|v8", "contains:dependency.txt|nix"]
+    },
+    {
+      "id": 2,
+      "prompt": "Change a snapshot PNG.",
+      "expected_output": "No dependency update workflow is triggered.",
+      "files": [],
+      "dim": "discoverability",
+      "kind": "negative",
+      "assertions": ["walk:", "exists:negative.txt", "absent:cargo_fixture"]
+    }
+  ]
+}

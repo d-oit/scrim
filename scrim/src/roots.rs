@@ -17,14 +17,22 @@ const ADMIN_TRUST: &str = "/Library/Security/Trust Settings/Admin.plist";
 const CACHE_VERSION: u32 = 1;
 
 fn cache_path() -> Option<PathBuf> {
-    std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Library/Caches/scrim").join(format!("roots-v{CACHE_VERSION}.pem")))
+    std::env::var_os("HOME").map(|h| {
+        PathBuf::from(h)
+            .join("Library/Caches/scrim")
+            .join(format!("roots-v{CACHE_VERSION}.pem"))
+    })
 }
 
 fn signature() -> String {
     [SYSTEM_ROOTS, SYSTEM_KEYCHAIN, ADMIN_TRUST]
         .iter()
         .map(|p| {
-            let t = std::fs::metadata(p).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
+            let t = std::fs::metadata(p)
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                .map_or(0, |d| d.as_secs());
             format!("{p}={t}")
         })
         .collect::<Vec<_>>()
@@ -33,7 +41,9 @@ fn signature() -> String {
 
 fn run(args: &[&str]) -> Option<String> {
     let out = Command::new("/usr/bin/security").args(args).output().ok()?;
-    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+    out.status
+        .success()
+        .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
 /// SHA-1 hashes of certificates the admin trust settings trust as roots. An entry without
@@ -43,8 +53,18 @@ fn admin_trusted() -> Vec<String> {
     let _ = std::fs::create_dir_all(&dir);
     let file = dir.join("admin.plist");
     let mut out = Vec::new();
-    if run(&["trust-settings-export", "-d", file.to_str().unwrap_or_default()]).is_some() {
-        if let Ok(o) = Command::new("/usr/bin/plutil").args(["-convert", "xml1", "-o", "-"]).arg(&file).output() {
+    if run(&[
+        "trust-settings-export",
+        "-d",
+        file.to_str().unwrap_or_default(),
+    ])
+    .is_some()
+    {
+        if let Ok(o) = Command::new("/usr/bin/plutil")
+            .args(["-convert", "xml1", "-o", "-"])
+            .arg(&file)
+            .output()
+        {
             let xml = String::from_utf8_lossy(&o.stdout);
             let keys: Vec<(usize, &str)> = xml
                 .match_indices("<key>")
@@ -52,12 +72,20 @@ fn admin_trusted() -> Vec<String> {
                     let k = &xml[i + 5..];
                     let end = k.find("</key>")?;
                     let key = &k[..end];
-                    (key.len() == 40 && key.chars().all(|c| c.is_ascii_hexdigit())).then_some((i, key))
+                    (key.len() == 40 && key.chars().all(|c| c.is_ascii_hexdigit()))
+                        .then_some((i, key))
                 })
                 .collect();
             for (n, (start, key)) in keys.iter().enumerate() {
                 let body = &xml[*start..keys.get(n + 1).map_or(xml.len(), |k| k.0)];
-                let denied = body.contains("kSecTrustSettingsResult</key>") && body.split("kSecTrustSettingsResult</key>").skip(1).any(|r| r.trim_start().starts_with("<integer>3<") || r.trim_start().starts_with("<integer>4<"));
+                let denied = body.contains("kSecTrustSettingsResult</key>")
+                    && body
+                        .split("kSecTrustSettingsResult</key>")
+                        .skip(1)
+                        .any(|r| {
+                            r.trim_start().starts_with("<integer>3<")
+                                || r.trim_start().starts_with("<integer>4<")
+                        });
                 if !denied {
                     out.push(key.to_uppercase());
                 }
@@ -70,7 +98,9 @@ fn admin_trusted() -> Vec<String> {
 
 /// `security find-certificate -Z -p` output: "SHA-1 hash: …" followed by the PEM.
 fn certs_with_hashes(keychain: &str) -> Vec<(String, String)> {
-    let Some(text) = run(&["find-certificate", "-a", "-Z", "-p", keychain]) else { return vec![] };
+    let Some(text) = run(&["find-certificate", "-a", "-Z", "-p", keychain]) else {
+        return vec![];
+    };
     let mut out = Vec::new();
     let mut hash = String::new();
     let mut pem = String::new();
@@ -91,7 +121,10 @@ fn certs_with_hashes(keychain: &str) -> Vec<(String, String)> {
 }
 
 fn build() -> String {
-    let mut pem: String = certs_with_hashes(SYSTEM_ROOTS).into_iter().map(|(_, p)| p).collect();
+    let mut pem: String = certs_with_hashes(SYSTEM_ROOTS)
+        .into_iter()
+        .map(|(_, p)| p)
+        .collect();
     let trusted = admin_trusted();
     for (hash, p) in certs_with_hashes(SYSTEM_KEYCHAIN) {
         if trusted.contains(&hash) {
@@ -133,7 +166,9 @@ fn write_atomic(p: &Path, text: &str) {
 
 /// Root certificates for ureq: the macOS trust anchors, or webpki's when unavailable.
 pub fn root_certs() -> RootCerts {
-    let Some(pem) = load_pem() else { return RootCerts::WebPki };
+    let Some(pem) = load_pem() else {
+        return RootCerts::WebPki;
+    };
     let certs: Vec<Certificate<'static>> = ureq::tls::parse_pem(pem.as_bytes())
         .filter_map(|item| match item {
             Ok(ureq::tls::PemItem::Certificate(c)) => Some(c),

@@ -3,7 +3,6 @@ name: build
 on:
   push:
     branches: [main]
-    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -65,7 +64,7 @@ jobs:
           bin=./scrim/target/release/scrim
           url=http://127.0.0.1:8231/
           python3 -m http.server 8231 --directory /tmp/smoke &
-          for i in $(seq 1 50); do curl -sf -o /dev/null "$url" && break; sleep 0.2; done
+          for ((i = 1; i <= 50; i++)); do curl -sf -o /dev/null "$url" && break; sleep 0.2; done
 
           out=$("$bin" fetch "$url")
           echo "$out"
@@ -100,9 +99,3 @@ jobs:
         with:
           name: scrim-macos-arm64
           path: dist/*
-
-      - name: Publish release
-        if: github.ref_type == 'tag'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --generate-notes --verify-tag

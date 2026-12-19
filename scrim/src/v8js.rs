@@ -6,8 +6,8 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Once;
-use v8::MapFnTo;
 use url::Url;
+use v8::MapFnTo;
 
 /// Startup snapshot made by build.rs: a context with the host shim and the whole JS bundle loaded.
 static SNAPSHOT: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/scrim.snap"));
@@ -61,8 +61,8 @@ thread_local! {
 impl Drop for Js {
     fn drop(&mut self) {
         self.ctxs.clear(); // the contexts' globals go before the heap is collected
-        // No forced collection: a low-memory notification also drops V8's compilation cache,
-        // which a session reloading the same scripts relies on; V8 collects on its own.
+                           // No forced collection: a low-memory notification also drops V8's compilation cache,
+                           // which a session reloading the same scripts relies on; V8 collects on its own.
         if let Some(iso) = self.isolate.take() {
             POOL.with(|p| *p.borrow_mut() = Some(iso));
         }
@@ -71,12 +71,30 @@ impl Drop for Js {
 
 fn origin<'s>(scope: &mut v8::PinScope<'s, '_>, name: &str, module: bool) -> v8::ScriptOrigin<'s> {
     let n = v8::String::new(scope, name).unwrap();
-    v8::ScriptOrigin::new(scope, n.into(), 0, 0, false, 0, None, false, false, module, None)
+    v8::ScriptOrigin::new(
+        scope,
+        n.into(),
+        0,
+        0,
+        false,
+        0,
+        None,
+        false,
+        false,
+        module,
+        None,
+    )
 }
 
 fn exc_text(tc: &mut v8::PinnedRef<'_, v8::TryCatch<v8::HandleScope>>) -> String {
-    let msg = tc.exception().map(|e| e.to_rust_string_lossy(tc)).unwrap_or_else(|| "unknown error".into());
-    let stack = tc.stack_trace().map(|s| s.to_rust_string_lossy(tc)).unwrap_or_default();
+    let msg = tc
+        .exception()
+        .map(|e| e.to_rust_string_lossy(tc))
+        .unwrap_or_else(|| "unknown error".into());
+    let stack = tc
+        .stack_trace()
+        .map(|s| s.to_rust_string_lossy(tc))
+        .unwrap_or_default();
     format!("{msg} {stack}")
 }
 
@@ -122,14 +140,19 @@ fn eval_cb(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, _rv: v
     }
 }
 
-fn compile_module<'s>(scope: &mut v8::PinScope<'s, '_>, src: &str, url: &str) -> Option<v8::Local<'s, v8::Module>> {
+fn compile_module<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    src: &str,
+    url: &str,
+) -> Option<v8::Local<'s, v8::Module>> {
     let s = v8_str(scope, src);
     let o = origin(scope, url, true);
     let mut source = v8::script_compiler::Source::new(s, Some(&o));
     let m = v8::script_compiler::compile_module(scope, &mut source)?;
     let g = v8::Global::new(scope, m);
     let slot = scope.get_slot_mut::<Slot>().unwrap();
-    slot.module_urls.insert(m.get_identity_hash().get(), url.to_string());
+    slot.module_urls
+        .insert(m.get_identity_hash().get(), url.to_string());
     slot.modules.insert(url.to_string(), g);
     Some(m)
 }
@@ -144,9 +167,19 @@ fn resolve_cb<'s>(
     let spec = specifier.to_rust_string_lossy(scope);
     let (base, net) = {
         let slot = scope.get_slot::<Slot>().unwrap();
-        (slot.module_urls.get(&referrer.get_identity_hash().get()).cloned().unwrap_or_default(), slot.net.clone())
+        (
+            slot.module_urls
+                .get(&referrer.get_identity_hash().get())
+                .cloned()
+                .unwrap_or_default(),
+            slot.net.clone(),
+        )
     };
-    let url = Url::parse(&base).and_then(|b| b.join(&spec)).or_else(|_| Url::parse(&spec)).ok()?.to_string();
+    let url = Url::parse(&base)
+        .and_then(|b| b.join(&spec))
+        .or_else(|_| Url::parse(&spec))
+        .ok()?
+        .to_string();
     if let Some(g) = scope.get_slot::<Slot>().unwrap().modules.get(&url) {
         return Some(v8::Local::new(scope, g));
     }
@@ -156,9 +189,17 @@ fn resolve_cb<'s>(
 
 /// `import.meta.url` of a module: the URL it was loaded from (bundlers resolve assets with
 /// `new URL(path, import.meta.url)`).
-unsafe extern "C" fn import_meta_cb(context: v8::Local<v8::Context>, module: v8::Local<v8::Module>, meta: v8::Local<v8::Object>) {
+unsafe extern "C" fn import_meta_cb(
+    context: v8::Local<v8::Context>,
+    module: v8::Local<v8::Module>,
+    meta: v8::Local<v8::Object>,
+) {
     v8::callback_scope!(unsafe scope, context);
-    let url = scope.get_slot::<Slot>().and_then(|s| s.module_urls.get(&module.get_identity_hash().get()).cloned());
+    let url = scope.get_slot::<Slot>().and_then(|s| {
+        s.module_urls
+            .get(&module.get_identity_hash().get())
+            .cloned()
+    });
     if let Some(url) = url {
         let k = v8_str(scope, "url");
         let v = v8_str(scope, &url);
@@ -167,7 +208,11 @@ unsafe extern "C" fn import_meta_cb(context: v8::Local<v8::Context>, module: v8:
 }
 
 /// Module script: returns the evaluation promise (top-level await).
-fn module_cb(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+fn module_cb(
+    scope: &mut v8::PinScope,
+    args: v8::FunctionCallbackArguments,
+    mut rv: v8::ReturnValue,
+) {
     let src = args.get(0).to_rust_string_lossy(scope);
     let url = args.get(1).to_rust_string_lossy(scope);
     v8::tc_scope!(let tc, scope);
@@ -203,9 +248,17 @@ impl Js {
             iso.set_microtasks_policy(v8::MicrotasksPolicy::Explicit);
             iso
         });
-        isolate.set_slot(Slot { host, net, module_urls: HashMap::new(), modules: HashMap::new() });
+        isolate.set_slot(Slot {
+            host,
+            net,
+            module_urls: HashMap::new(),
+            modules: HashMap::new(),
+        });
         isolate.set_host_initialize_import_meta_object_callback(import_meta_cb);
-        Ok(Js { ctxs: vec![], isolate: Some(isolate) })
+        Ok(Js {
+            ctxs: vec![],
+            isolate: Some(isolate),
+        })
     }
 
     /// A new context from the snapshot (bundle already loaded); only the frame number is set.
@@ -234,12 +287,14 @@ impl Js {
         let mut obj: v8::Local<v8::Value> = ctx.global(tc).into();
         let mut recv = obj;
         for p in path.split('.') {
-            let o = v8::Local::<v8::Object>::try_from(obj).map_err(|_| format!("{path}: not an object"))?;
+            let o = v8::Local::<v8::Object>::try_from(obj)
+                .map_err(|_| format!("{path}: not an object"))?;
             let k = v8::String::new(tc, p).unwrap();
             recv = obj;
             obj = o.get(tc, k.into()).ok_or(format!("{path}: missing {p}"))?;
         }
-        let func = v8::Local::<v8::Function>::try_from(obj).map_err(|_| format!("{path} is not a function"))?;
+        let func = v8::Local::<v8::Function>::try_from(obj)
+            .map_err(|_| format!("{path} is not a function"))?;
         let argv: Vec<v8::Local<v8::Value>> = args.iter().map(|a| v8_str(tc, a).into()).collect();
         let r = match func.call(tc, recv, &argv) {
             Some(r) => r,
@@ -250,7 +305,9 @@ impl Js {
         } else if r.is_string() {
             r.to_rust_string_lossy(tc)
         } else {
-            v8::json::stringify(tc, r).map(|s| s.to_rust_string_lossy(tc)).unwrap_or_default()
+            v8::json::stringify(tc, r)
+                .map(|s| s.to_rust_string_lossy(tc))
+                .unwrap_or_default()
         })
     }
 
@@ -259,7 +316,10 @@ impl Js {
 
     /// Run microtasks until none are left. V8 swallows their exceptions.
     pub fn run_jobs(&mut self) -> Vec<String> {
-        self.isolate.as_mut().unwrap().perform_microtask_checkpoint();
+        self.isolate
+            .as_mut()
+            .unwrap()
+            .perform_microtask_checkpoint();
         vec![]
     }
 }

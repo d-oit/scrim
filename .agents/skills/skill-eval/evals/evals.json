@@ -1,0 +1,23 @@
+{
+  "skill_name": "skill-eval",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Validate the skill evaluator and skill structure.",
+      "expected_output": "The evaluator script compiles and the skill structure passes validation.",
+      "files": [],
+      "dim": "effectiveness",
+      "kind": "explicit",
+      "assertions": ["walk:", "contains:evaluator.txt|PASS skill-eval:"]
+    },
+    {
+      "id": 2,
+      "prompt": "Do not synthesize an eval fixture for a prose request.",
+      "expected_output": "No evaluator output is created.",
+      "files": [],
+      "dim": "discoverability",
+      "kind": "negative",
+      "assertions": ["walk:", "exists:negative.txt", "absent:tmp_eval"]
+    }
+  ]
+}

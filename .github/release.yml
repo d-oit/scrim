@@ -1,0 +1,11 @@
+changelog:
+  exclude:
+    labels:
+      - duplicate
+      - invalid
+      - question
+      - wontfix
+  categories:
+    - title: Added
+      labels:
+        - "*"

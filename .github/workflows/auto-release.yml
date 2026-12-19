@@ -1,0 +1,100 @@
+name: prepare release
+
+on:
+  workflow_run:
+    workflows: [build]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Release the derived version before the commit threshold
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    if: >-
+      (github.event_name == 'workflow_run'
+       && github.event.workflow_run.conclusion == 'success'
+       && github.event.workflow_run.head_branch == 'main')
+      || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
+
+      - name: Verify the main commit is still current
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          set -euo pipefail
+          actual="$(git ls-remote origin refs/heads/main | awk 'NF {print $1}')"
+          test "$actual" = "$EXPECTED_SHA"
+          if [ "${{ github.event_name }}" = workflow_dispatch ]; then
+            green="$(gh run list --workflow build.yml --commit "$EXPECTED_SHA" --limit 20 \
+              --json conclusion --jq 'any(.[]; .conclusion == "success")')"
+            test "$green" = true
+          fi
+
+      - name: Derive the next version
+        id: derive
+        env:
+          FORCE_RELEASE: ${{ inputs.force || 'false' }}
+        run: |
+          set -euo pipefail
+          report="$(python3 scripts/release_version.py next)"
+          printf '%s\n' "$report"
+          bump="$(printf '%s' "$report" | jq -r '.bump')"
+          commits="$(printf '%s' "$report" | jq -r '.commits')"
+          next="$(printf '%s' "$report" | jq -r '.next')"
+          eligible=false
+          if [ "$FORCE_RELEASE" = true ] || [ "$commits" -ge 3 ]; then
+            case "$bump" in major|minor|patch) eligible=true ;; esac
+          fi
+          printf 'bump=%s\nnext=%s\ncommits=%s\neligible=%s\n' \
+            "$bump" "$next" "$commits" "$eligible" >> "$GITHUB_OUTPUT"
+
+      - name: Apply the release bump
+        if: steps.derive.outputs.eligible == 'true'
+        run: |
+          set -euo pipefail
+          python3 scripts/release_version.py set "${{ steps.derive.outputs.next }}"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add scrim/Cargo.toml scrim/Cargo.lock
+          git diff --cached --quiet && exit 1
+          git commit -m "chore(release): v${{ steps.derive.outputs.next }}"
+
+      - name: Open or refresh the release pull request
+        if: steps.derive.outputs.eligible == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="${{ steps.derive.outputs.next }}"
+          branch="release/v${version}"
+          git push --force-with-lease origin "HEAD:refs/heads/${branch}"
+          number="$(gh pr list --head "$branch" --state open --json number --jq '.[0].number // empty')"
+          body="$(mktemp)"
+          {
+            printf "Automated release preparation for \`v%s\` (**%s** bump).\n\n" \
+              "$version" "${{ steps.derive.outputs.bump }}"
+            printf 'Merging this PR bumps the Cargo manifest and starts the release workflow.\n'
+          } >"$body"
+          if [ -z "$number" ]; then
+            gh pr create --base main --head "$branch" \
+              --title "chore(release): v${version}" --body-file "$body"
+          else
+            gh pr edit "$number" --body-file "$body"
+          fi
+          rm -f "$body"
