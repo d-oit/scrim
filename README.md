@@ -87,7 +87,7 @@ scrim --session DIR <command> [args]  # stateless: one process per call, no daem
 ```
 
 Commands in `serve` and `--session`: `goto` `click` `fill` `select` `press` `scroll` `back`
-`forward` `reload` `eval` `wait` `text` `markdown` `snapshot` `links` `html` `url` `cookies`.
+`forward` `reload` `eval` `wait` `search` `text` `markdown` `snapshot` `links` `html` `url` `cookies`.
 
 Elements are addressed the way an agent sees them in a snapshot, not by brittle CSS:
 
@@ -99,8 +99,37 @@ scrim --session /tmp/s fill 'label=Email' me@example.com
 scrim --session /tmp/s text
 ```
 
+Search links beneath a named heading in the currently loaded dynamic page:
+
+```sh
+scrim --session /tmp/s goto https://www.magenta.tv/sport
+scrim --session /tmp/s search \
+  'KOSTENLOS & OHNE LOGIN:LIVE-EVENTS VON MAGENTA SPORT' \
+  basketball
+```
+
 Locators: `role=button:Save`, `label=Email`, `text=Continue`, `css=.foo`, or a `ref` from the
 snapshot such as `e152`.
+
+### Proxies
+
+Every request — the document, each redirect, every subresource and every prefetch — goes through
+`SCRIM_PROXY` when it is set:
+
+```sh
+SCRIM_PROXY=http://127.0.0.1:3128 scrim fetch https://example.com
+```
+
+A non-empty `SCRIM_PROXY` takes precedence and `NO_PROXY` is ignored while it is set. Invalid or
+non-UTF-8 explicit values are fatal, and proxy credentials are never included in configuration
+errors. Without `SCRIM_PROXY`, conventional proxy variables are honored with `NO_PROXY`; if a
+conventional proxy is configured but cannot be parsed, scrim exits rather than silently connecting
+directly.
+
+ureq tunnels proxied HTTP and HTTPS requests with CONNECT. Configure the proxy to permit CONNECT
+to the destination ports you need (commonly 80 and 443). This is the transport half of an egress
+boundary, not a firewall: run scrim in a sandbox or network namespace that blocks direct outbound
+connections and permits access only to the policy-enforcing proxy.
 
 ## Build
 

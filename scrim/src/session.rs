@@ -13,7 +13,7 @@ use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-const READ_ONLY: &[&str] = &["text", "markdown", "snapshot", "links", "html", "url", "cookies", "console", "frames"];
+const READ_ONLY: &[&str] = &["text", "markdown", "snapshot", "links", "html", "url", "cookies", "console", "frames", "search"];
 
 fn fnv(b: &[u8]) -> String {
     let mut h: u64 = 0xcbf29ce484222325;
@@ -60,6 +60,7 @@ fn request(args: &[String]) -> Result<Value, String> {
             None => json!({"cmd": "press", "key": a(1)?}),
         },
         "eval" => json!({"cmd": "eval", "js": a(1)?}),
+        "search" => json!({"cmd": "search", "heading": a(1)?, "keyword": a(2)?}),
         "wait" => json!({"cmd": "wait", "text": a(1)?, "timeout": args.get(2).and_then(|t| t.parse::<u64>().ok()).unwrap_or(5000)}),
         "scroll" | "back" | "forward" | "reload" | "url" => json!({"cmd": cmd}),
         c if READ_ONLY.contains(&c) => json!({"cmd": c}),
@@ -195,11 +196,78 @@ pub fn run(dir: &str, args: &[String]) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+
     #[test]
     fn locators() {
         assert_eq!(parse_loc("e12"), json!({"ref": "e12"}));
         assert_eq!(parse_loc("role=button:Add todo"), json!({"role": "button", "name": "Add todo"}));
         assert_eq!(parse_loc("label=Email"), json!({"label": "Email"}));
         assert_eq!(parse_loc("Configuration"), json!({"text": "Configuration"}));
+    }
+
+    #[test]
+    fn search_request() {
+        assert_eq!(
+            request(&[
+                "search".into(),
+                "KOSTENLOS & OHNE LOGIN:LIVE-EVENTS VON MAGENTA SPORT".into(),
+                "basketball".into(),
+            ]).unwrap(),
+            json!({
+                "cmd": "search",
+                "heading": "KOSTENLOS & OHNE LOGIN:LIVE-EVENTS VON MAGENTA SPORT",
+                "keyword": "basketball",
+            }),
+        );
+    }
+
+    #[test]
+    fn searches_dynamic_dom_section() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        std::thread::spawn(move || {
+            let (mut sock, _) = listener.accept().unwrap();
+            let mut raw = Vec::new();
+            let mut b = [0u8; 1];
+            while !raw.ends_with(b"\r\n\r\n") {
+                if sock.read(&mut b).unwrap_or(0) == 0 { break; }
+                raw.push(b[0]);
+            }
+            let body = r#"
+                <!doctype html>
+                <h2>KOSTENLOS &amp; OHNE LOGIN:LIVE-EVENTS VON MAGENTA SPORT</h2>
+                <a href="/basketball">Dubai Basketball - Panathinaikos</a>
+                <a href="/football">Barcelona - Real Madrid</a>
+                <h2>Other sports</h2>
+                <a href="/basketball-next">Another basketball event</a>
+            "#;
+            let response = format!(
+                "HTTP/1.1 200 OK\r\ncontent-type: text/html\r\ncontent-length: {}\r\n\r\n{}",
+                body.len(), body,
+            );
+            sock.write_all(response.as_bytes()).unwrap();
+            sock.flush().unwrap();
+        });
+
+        let mut session = Session::new();
+        crate::handle(
+            &mut session,
+            &json!({"cmd": "goto", "url": format!("http://{addr}/sport")}),
+        ).unwrap();
+        let result = crate::handle(
+            &mut session,
+            &json!({
+                "cmd": "search",
+                "heading": "KOSTENLOS & OHNE LOGIN:LIVE-EVENTS VON MAGENTA SPORT",
+                "keyword": "basketball",
+            }),
+        ).unwrap();
+
+        let matches = result.as_array().unwrap();
+        assert_eq!(matches.len(), 1);
+        assert_eq!(matches[0]["text"], "Dubai Basketball - Panathinaikos");
+        assert!(matches[0]["href"].as_str().unwrap().ends_with("/basketball"));
     }
 }

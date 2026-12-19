@@ -75,6 +75,10 @@ pub(crate) fn handle(s: &mut Session, req: &Value) -> Result<Value, String> {
             json!(null)
         }
         "text" | "markdown" | "snapshot" | "html" | "links" => json!(dump(s, cmd)?),
+        "search" => {
+            let r = s.call(0, "__scrim.agent.searchSection", &[req.to_string()])?;
+            serde_json::from_str(&r).map_err(|e| format!("invalid section search result: {e}"))?
+        }
         "eval" => {
             let r = s.call(0, "__scrim.agent.eval", &[req["js"].as_str().unwrap_or("").to_string()])?;
             s.settle()?;
@@ -182,7 +186,7 @@ FETCH OPTIONS
   --full-page          capture the whole scroll height instead of one viewport
 
 COMMANDS (serve and --session)
-  read    text | markdown | snapshot | links | html | url | cookies
+  read    text | markdown | snapshot | links | html | url | cookies | search <heading> <keyword>
   act     click <loc> | fill <loc> <value> | select <loc> <value> | press <key> [loc] | scroll
   move    goto <url> | back | forward | reload
   script  eval <js> | wait <text> [timeout_ms]
@@ -211,6 +215,9 @@ ENVIRONMENT
   SCRIM_PROFILE=1    print a timing breakdown on stderr
   SCRIM_DEBUG=1      print the page's console output on stderr
   SCRIM_NETLOG=1     log every request on stderr
+  SCRIM_PROXY        send every request - documents, redirects, subresources, prefetches -
+                     through this proxy, e.g. http://127.0.0.1:3128. A value scrim cannot parse
+                     is a hard error and NO_PROXY is ignored; invalid conventional proxy variables are also fatal
 
 EXAMPLES
   scrim fetch https://example.com --dump markdown
@@ -221,6 +228,7 @@ EXAMPLES
   scrim --session /tmp/s snapshot
   scrim --session /tmp/s fill 'label=Email' me@example.com
   scrim --session /tmp/s click 'role=button:Sign in'
+  scrim --session /tmp/s search 'KOSTENLOS & OHNE LOGIN:LIVE-EVENTS VON MAGENTA SPORT' basketball
   scrim --session /tmp/s text"
 );
 

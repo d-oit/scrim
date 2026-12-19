@@ -349,6 +349,36 @@
       for (const el of walkAll(doc)) if ((el._local === 'a' || el._local === 'area') && el.hasAttribute('href') && visible(el)) out.push({ text: accName(el), href: el.href });
       return JSON.stringify(out);
     },
+    searchSection(reqJson) {
+      const req = JSON.parse(reqJson);
+      const headingText = norm(req.heading);
+      const keyword = norm(req.keyword).toLowerCase();
+      if (!headingText || !keyword) return '[]';
+      S.styleTree();
+      const elements = Array.from(walkAll(doc));
+      const headingIndex = elements.findIndex((el) => role(el) === 'heading' &&
+        visible(el) && accName(el).toLowerCase().includes(headingText.toLowerCase()));
+      if (headingIndex < 0) return '[]';
+      const heading = elements[headingIndex];
+      const level = /^h([1-6])$/.test(heading._local) ? Number(heading._local[1]) :
+        Number(heading.getAttribute('aria-level') || 2);
+      const out = [];
+      for (let i = headingIndex + 1; i < elements.length; i++) {
+        const el = elements[i];
+        if (role(el) === 'heading' && visible(el)) {
+          const nextLevel = /^h([1-6])$/.test(el._local) ? Number(el._local[1]) :
+            Number(el.getAttribute('aria-level') || 2);
+          if (nextLevel <= level) break;
+        }
+        if ((el._local === 'a' || el._local === 'area') && el.hasAttribute('href') && visible(el)) {
+          const text = accName(el);
+          if (text.toLowerCase().includes(keyword)) {
+            out.push({ text, href: el.href });
+          }
+        }
+      }
+      return JSON.stringify(out);
+    },
     // Accessibility-style outline with refs for interactive elements.
     snapshot() {
       S.styleTree();
