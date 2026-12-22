@@ -52,7 +52,24 @@ a hundred pixels.
 brew install strelov1/scrim/scrim
 ```
 
-Or take the binary straight from the release:
+Or take the binary straight from a release of this repository, verifying it against
+the published `SHA256SUMS` in the same directory you downloaded into:
+
+```sh
+tag=v0.1.1
+curl -LO "https://github.com/d-oit/scrim/releases/download/${tag}/scrim-${tag#v}-macos-arm64.tar.gz"
+curl -LO "https://github.com/d-oit/scrim/releases/download/${tag}/SHA256SUMS"
+sha256sum -c SHA256SUMS --ignore-missing   # macOS: shasum -a 256 -c SHA256SUMS --ignore-missing
+tar xzf "scrim-${tag#v}-macos-arm64.tar.gz"
+./scrim --version
+```
+
+`SHA256SUMS` is generated from inside the release's asset directory, so its entries
+are bare filenames and the check works in any single download directory.
+
+Upstream alternative: the [strelov1/scrim](https://github.com/strelov1/scrim)
+repository publishes the same artifacts (currently v0.1.1) and the
+`brew install strelov1/scrim/scrim` tap installs from there:
 
 ```sh
 curl -L https://github.com/strelov1/scrim/releases/download/v0.1.1/scrim-0.1.1-macos-arm64.tar.gz | tar xz
@@ -67,9 +84,11 @@ on anything older.
 With the `nix-command` and `flakes` experimental features enabled:
 
 ```sh
-nix run github:strelov1/scrim -- fetch https://example.com
-nix profile install github:strelov1/scrim#scrim
+nix run github:d-oit/scrim -- fetch https://example.com
+nix profile install github:d-oit/scrim#scrim
 ```
+
+The same flake is available from upstream as `github:strelov1/scrim`.
 
 To build from a checkout, run `nix build .#scrim`, then `./result/bin/scrim --version`.
 Nix vendors the locked Cargo dependencies and fetches the prebuilt V8 archive by hash
