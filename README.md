@@ -57,11 +57,12 @@ the published `SHA256SUMS` in the same directory you downloaded into:
 
 ```sh
 tag=v0.1.1
-curl -LO "https://github.com/d-oit/scrim/releases/download/${tag}/scrim-${tag#v}-macos-arm64.tar.gz"
-curl -LO "https://github.com/d-oit/scrim/releases/download/${tag}/SHA256SUMS"
-sha256sum -c SHA256SUMS --ignore-missing   # macOS: shasum -a 256 -c SHA256SUMS --ignore-missing
-tar xzf "scrim-${tag#v}-macos-arm64.tar.gz"
-./scrim --version
+curl -LO "https://github.com/d-oit/scrim/releases/download/${tag}/scrim-${tag#v}-macos-arm64.tar.gz" \
+  && curl -LO "https://github.com/d-oit/scrim/releases/download/${tag}/SHA256SUMS" \
+  && sha256sum -c SHA256SUMS --ignore-missing \
+  && tar xzf "scrim-${tag#v}-macos-arm64.tar.gz" \
+  && ./scrim --version
+# macOS: replace sha256sum with: shasum -a 256 -c SHA256SUMS --ignore-missing
 ```
 
 `SHA256SUMS` is generated from inside the release's asset directory, so its entries
