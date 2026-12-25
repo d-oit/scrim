@@ -33,7 +33,6 @@ class Repo:
         run(["git", "clone", str(self.remote), str(self.work)], root)
         run(["git", "config", "user.email", "test@example.com"], self.work)
         run(["git", "config", "user.name", "test"], self.work)
-
         self.counter = 0
 
     def commit(self, name):
@@ -47,10 +46,7 @@ class Repo:
 
     def tag(self, name, sha, annotated=False):
         if annotated:
-            run(
-                ["git", "tag", "-a", name, "-m", name, sha],
-                self.work,
-            )
+            run(["git", "tag", "-a", name, "-m", name, sha], self.work)
         else:
             run(["git", "tag", name, sha], self.work)
         run(["git", "push", "origin", f"refs/tags/{name}"], self.work)
@@ -64,16 +60,19 @@ class Repo:
         run(["git", "push", "origin", "--delete", f"refs/tags/{name}"], self.work)
 
 
-def make_dist(root, archive="scrim-0.1.1-macos-arm64.tar.gz", corrupt=False):
+def make_dist(root, corrupt=False, extra_asset=False):
     dist = root / "dist"
     if dist.exists():
         shutil.rmtree(dist)
     dist.mkdir()
+    archive = "scrim-0.1.1-macos-arm64.tar.gz"
     (dist / archive).write_bytes(b"scrim payload\n")
     sums = run(["shasum", "-a", "256", archive], dist).stdout
     (dist / "SHA256SUMS").write_text(sums)
     if corrupt:
         (dist / archive).write_bytes(b"tampered payload\n")
+    if extra_asset:
+        (dist / "unexpected.txt").write_text("not covered by the manifest\n")
     return dist
 
 
@@ -106,10 +105,7 @@ class PublishReleaseTests(unittest.TestCase):
         )
 
     def assert_published(self):
-        self.assertTrue(
-            self.gh_log.exists(),
-            "the stub publisher should have been invoked",
-        )
+        self.assertTrue(self.gh_log.exists(), "the stub publisher should have been invoked")
 
     def assert_not_published(self, proc):
         self.assertNotEqual(proc.returncode, 0, proc.stdout + proc.stderr)
@@ -117,9 +113,8 @@ class PublishReleaseTests(unittest.TestCase):
 
     def test_lightweight_tag_unchanged_publishes(self):
         self.sha = self.repo.commit("a")
-        self.repo.tag("v0.1.1", self.sha, annotated=False)
-        dist = make_dist(self.root)
-        proc = self.publish(dist)
+        self.repo.tag("v0.1.1", self.sha)
+        proc = self.publish(make_dist(self.root))
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assert_published()
         log = self.gh_log.read_text().split()
@@ -130,8 +125,7 @@ class PublishReleaseTests(unittest.TestCase):
     def test_annotated_tag_unchanged_publishes(self):
         self.sha = self.repo.commit("a")
         self.repo.tag("v0.1.1", self.sha, annotated=True)
-        dist = make_dist(self.root)
-        proc = self.publish(dist)
+        proc = self.publish(make_dist(self.root))
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assert_published()
 
@@ -144,8 +138,7 @@ class PublishReleaseTests(unittest.TestCase):
                 self.repo.tag("v0.1.1", self.sha, annotated=annotated)
                 other = self.repo.commit("b")
                 self.repo.move_tag("v0.1.1", other)
-                dist = make_dist(self.root)
-                proc = self.publish(dist)
+                proc = self.publish(make_dist(self.root))
                 self.assert_not_published(proc)
                 self.assertIn("expected", proc.stderr)
                 self.repo.delete_tag("v0.1.1")
@@ -153,9 +146,8 @@ class PublishReleaseTests(unittest.TestCase):
     def test_deleted_tag_prevents_publication(self):
         self.sha = self.repo.commit("a")
         self.repo.tag("v0.1.1", self.sha)
-        dist = make_dist(self.root)
         self.repo.delete_tag("v0.1.1")
-        proc = self.publish(dist)
+        proc = self.publish(make_dist(self.root))
         self.assert_not_published(proc)
         self.assertIn("missing", proc.stderr)
 
@@ -177,17 +169,22 @@ class PublishReleaseTests(unittest.TestCase):
     def test_modified_archive_fails_checksum(self):
         self.sha = self.repo.commit("a")
         self.repo.tag("v0.1.1", self.sha)
-        dist = make_dist(self.root, corrupt=True)
-        proc = self.publish(dist)
+        proc = self.publish(make_dist(self.root, corrupt=True))
         self.assert_not_published(proc)
         self.assertIn("FAILED", proc.stdout + proc.stderr)
+
+    def test_unlisted_asset_prevents_publication(self):
+        self.sha = self.repo.commit("a")
+        self.repo.tag("v0.1.1", self.sha)
+        proc = self.publish(make_dist(self.root, extra_asset=True))
+        self.assert_not_published(proc)
+        self.assertIn("does not cover exactly", proc.stderr)
 
     def test_non_release_tag_name_rejected(self):
         self.sha = self.repo.commit("a")
         self.repo.tag("v0.1.1", self.sha)
-        dist = make_dist(self.root)
         proc = run(
-            ["bash", str(SCRIPT), "0.1.1", self.sha, str(dist)],
+            ["bash", str(SCRIPT), "0.1.1", self.sha, str(make_dist(self.root))],
             self.repo.work,
             env=self.env,
             check=False,
