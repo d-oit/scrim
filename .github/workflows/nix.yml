@@ -10,10 +10,20 @@ permissions:
   contents: read
 
 jobs:
+  actionlint:
+    name: Lint GitHub Actions workflows
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install actionlint
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
+
   x86_64-linux:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - name: Test release publication gate
+        run: python3 -m unittest scripts/test_publish_release.py
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
       - name: Evaluate the flake
         run: nix flake check --no-build --no-update-lock-file

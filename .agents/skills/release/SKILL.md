@@ -40,5 +40,16 @@ Release jobs must prove:
 3. `v<manifest version>` equals the tag.
 4. The macOS binary is arm64 and passes the smoke test.
 5. The Nix package builds and reports `--version`.
+6. `SHA256SUMS` is generated inside the asset directory so entries are bare
+   filenames, and every published asset is listed and verified before publication.
+7. The remote tag is re-resolved immediately before publication
+   (`scripts/publish_release.sh`), and its peeled commit still equals the
+   resolved SHA; missing, moved, or unresolved tags abort the release.
 
-The GitHub Release is created only after those artifacts pass.
+The GitHub Release is created only after those checks pass.
+
+Residual race: a tag can still move between the re-resolution and release
+creation. Configure a repository ruleset targeting `v*` (Settings > Rules >
+Rulesets) that restricts tag creation, updates, and deletion to trusted
+maintainers. Review any bypass actors carefully. The workflow gate cannot close
+that race on its own.

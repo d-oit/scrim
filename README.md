@@ -52,12 +52,21 @@ a hundred pixels.
 brew install strelov1/scrim/scrim
 ```
 
-Or take the binary straight from the release:
+The currently published v0.1.1 binary release is maintained in the upstream repository.
+Download the archive and checksum manifest from the same release:
 
 ```sh
-curl -L https://github.com/strelov1/scrim/releases/download/v0.1.1/scrim-0.1.1-macos-arm64.tar.gz | tar xz
-./scrim --version
+tag=v0.1.1
+base="https://github.com/strelov1/scrim/releases/download/$tag"
+curl -fLO "$base/scrim-${tag#v}-macos-arm64.tar.gz" \
+  && curl -fLO "$base/SHA256SUMS" \
+  && { if command -v sha256sum >/dev/null 2>&1; then sha256sum -c SHA256SUMS; else shasum -a 256 -c SHA256SUMS; fi; } \
+  && tar xzf "scrim-${tag#v}-macos-arm64.tar.gz" \
+  && ./scrim --version
 ```
+
+Upstream release: [strelov1/scrim v0.1.1](https://github.com/strelov1/scrim/releases/tag/v0.1.1).
+New releases from this repository will be published here after its release workflow succeeds.
 
 macOS 14 or newer on Apple Silicon; the bundled V8 is built with chained fixups and will not link
 on anything older.
@@ -67,9 +76,11 @@ on anything older.
 With the `nix-command` and `flakes` experimental features enabled:
 
 ```sh
-nix run github:strelov1/scrim -- fetch https://example.com
-nix profile install github:strelov1/scrim#scrim
+nix run github:d-oit/scrim -- fetch https://example.com
+nix profile install github:d-oit/scrim#scrim
 ```
+
+The same flake is available from upstream as `github:strelov1/scrim`.
 
 To build from a checkout, run `nix build .#scrim`, then `./result/bin/scrim --version`.
 Nix vendors the locked Cargo dependencies and fetches the prebuilt V8 archive by hash
@@ -179,8 +190,8 @@ separate research repository; this one is the browser.
   are fine. This is how Vite-built apps bootstrap, so SvelteKit, Astro and similar pages serve
   their SSR HTML correctly but never hydrate.
 - No WebGL, canvas pixels, media playback, service workers or extensions.
-- Screenshots use the host's installed fonts; a page's webfonts load, but emoji coverage depends
-  on the machine.
+- Screenshots use the host's installed fonts; a page's webfonts load, but emoji coverage depends on
+  the machine.
 
 ## Name
 

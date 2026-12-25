@@ -3,11 +3,15 @@ name: build
 on:
   push:
     branches: [main]
-  pull_request:
+    paths-ignore:
+      - 'README.md'
+      - 'docs/**'
+      - '.agents/**'
+      - '*.md'
   workflow_dispatch:
 
 permissions:
-  contents: write # only used by the release step, which runs on tags
+  contents: read
 
 jobs:
   macos-arm64:
