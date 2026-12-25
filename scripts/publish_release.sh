@@ -1,8 +1,6 @@
 #!/bin/sh
-# Release publication gate: verifies the downloaded archive checksums,
-# re-resolves the release tag against the origin remote, and only then
-# hands off to the publisher. Fails on missing, moved, or unresolved tags,
-# for both lightweight and annotated tags (peeled with ^{commit}).
+# Release publication gate: verifies the complete asset manifest,
+# re-resolves the release tag against origin, and only then publishes.
 #
 # Usage: publish_release.sh TAG EXPECTED_SHA DIST_DIR
 set -eu
@@ -16,31 +14,38 @@ case "$tag" in
   *) echo "FAIL: tag '$tag' does not match the release format v*" >&2; exit 1 ;;
 esac
 
-# Verify the downloaded archive against SHA256SUMS from inside the asset
-# directory, matching how users verify after downloading into one directory.
+# Only regular files are accepted: gh release create uploads every dist entry.
+if find "$dist_dir" -mindepth 1 -maxdepth 1 ! -type f -print -quit | grep -q .; then
+  echo "FAIL: dist contains a non-file entry" >&2
+  exit 1
+fi
+
+# Verify that the manifest lists exactly the files that will be published,
+# excluding the manifest itself. sha256sum then verifies every listed file.
 (
   cd "$dist_dir"
+  test -s SHA256SUMS
+  manifest_files="$(cut -c 67- SHA256SUMS | LC_ALL=C sort)"
+  actual_files="$(find . -mindepth 1 -maxdepth 1 -type f ! -name SHA256SUMS -printf '%f\n' | LC_ALL=C sort)"
+  test -n "$actual_files"
+  if [ "$manifest_files" != "$actual_files" ]; then
+    echo "FAIL: SHA256SUMS does not cover exactly the release assets" >&2
+    exit 1
+  fi
   sha256sum --check SHA256SUMS
 )
 
 # Re-resolve the tag from the origin remote immediately before publication.
-# If the tag moved or was deleted after the build jobs resolved it, the
-# published source would differ from the tested archive, so fail instead.
 if ! git fetch --force origin "refs/tags/${tag}:refs/tags/${tag}" 2>/dev/null; then
-  echo "FAIL: tag '${tag}' is missing from the origin remote" >&2
+  echo "FAIL: tag '$tag' is missing from the origin remote" >&2
   exit 1
 fi
 peeled_sha="$(git rev-parse "refs/tags/${tag}^{commit}")"
-if [ -z "$peeled_sha" ]; then
-  echo "FAIL: tag '${tag}' could not be peeled to a commit" >&2
-  exit 1
-fi
 if [ "$peeled_sha" != "$expected_sha" ]; then
-  echo "FAIL: tag '${tag}' points to ${peeled_sha}, expected ${expected_sha}" >&2
+  echo "FAIL: tag '$tag' points to $peeled_sha, expected $expected_sha" >&2
   exit 1
 fi
 
-# Residual race: the tag can still move between this check and the release
-# creation. A GitHub tag protection rule for v* (Settings > Tags) restricting
-# pushes to maintainers closes that window; nothing in-repo can close it.
+# A repository ruleset targeting v* must restrict tag creation, updates and
+# deletion to trusted maintainers to reduce the remaining publication race.
 exec gh release create "$tag" "$dist_dir"/* --generate-notes --verify-tag
