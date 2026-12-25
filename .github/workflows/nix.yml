@@ -10,6 +10,14 @@ permissions:
   contents: read
 
 jobs:
+  actionlint:
+    name: Lint GitHub Actions workflows
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install actionlint
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
+
   x86_64-linux:
     runs-on: ubuntu-24.04
     steps:
