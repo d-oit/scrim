@@ -52,30 +52,21 @@ a hundred pixels.
 brew install strelov1/scrim/scrim
 ```
 
-Or take the binary straight from a release of this repository, verifying it against
-the published `SHA256SUMS` in the same directory you downloaded into:
+The currently published v0.1.1 binary release is maintained in the upstream repository.
+Download the archive and checksum manifest from the same release:
 
 ```sh
 tag=v0.1.1
-curl -LO "https://github.com/d-oit/scrim/releases/download/${tag}/scrim-${tag#v}-macos-arm64.tar.gz" \
-  && curl -LO "https://github.com/d-oit/scrim/releases/download/${tag}/SHA256SUMS" \
-  && sha256sum -c SHA256SUMS --ignore-missing \
+base="https://github.com/strelov1/scrim/releases/download/$tag"
+curl -fLO "$base/scrim-${tag#v}-macos-arm64.tar.gz" \
+  && curl -fLO "$base/SHA256SUMS" \
+  && { if command -v sha256sum >/dev/null 2>&1; then sha256sum -c SHA256SUMS; else shasum -a 256 -c SHA256SUMS; fi; } \
   && tar xzf "scrim-${tag#v}-macos-arm64.tar.gz" \
   && ./scrim --version
-# macOS: replace sha256sum with: shasum -a 256 -c SHA256SUMS --ignore-missing
 ```
 
-`SHA256SUMS` is generated from inside the release's asset directory, so its entries
-are bare filenames and the check works in any single download directory.
-
-Upstream alternative: the [strelov1/scrim](https://github.com/strelov1/scrim)
-repository publishes the same artifacts (currently v0.1.1) and the
-`brew install strelov1/scrim/scrim` tap installs from there:
-
-```sh
-curl -L https://github.com/strelov1/scrim/releases/download/v0.1.1/scrim-0.1.1-macos-arm64.tar.gz | tar xz
-./scrim --version
-```
+Upstream release: [strelov1/scrim v0.1.1](https://github.com/strelov1/scrim/releases/tag/v0.1.1).
+New releases from this repository will be published here after its release workflow succeeds.
 
 macOS 14 or newer on Apple Silicon; the bundled V8 is built with chained fixups and will not link
 on anything older.
@@ -199,8 +190,8 @@ separate research repository; this one is the browser.
   are fine. This is how Vite-built apps bootstrap, so SvelteKit, Astro and similar pages serve
   their SSR HTML correctly but never hydrate.
 - No WebGL, canvas pixels, media playback, service workers or extensions.
-- Screenshots use the host's installed fonts; a page's webfonts load, but emoji coverage depends
-  on the machine.
+- Screenshots use the host's installed fonts; a page's webfonts load, but emoji coverage depends on
+  the machine.
 
 ## Name
 
