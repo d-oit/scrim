@@ -92,7 +92,7 @@ jobs:
           mkdir -p dist
           tar -C scrim/target/release -czf "dist/scrim-${RELEASE_TAG#v}-macos-arm64.tar.gz" scrim
           cd dist
-          shasum -a 256 *.tar.gz > SHA256SUMS
+          shasum -a 256 -- *.tar.gz > SHA256SUMS
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: scrim-macos-arm64
