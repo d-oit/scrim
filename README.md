@@ -48,12 +48,14 @@ a hundred pixels.
 
 ## Install
 
+### macOS (Apple Silicon)
+
 ```sh
 brew install strelov1/scrim/scrim
 ```
 
-The currently published v0.1.1 binary release is maintained in the upstream repository.
-Download the archive and checksum manifest from the same release:
+Or download the binary directly. The currently published v0.1.1 binary release is maintained
+in the upstream repository:
 
 ```sh
 tag=v0.1.1
@@ -70,6 +72,20 @@ New releases from this repository will be published here after its release workf
 
 macOS 14 or newer on Apple Silicon; the bundled V8 is built with chained fixups and will not link
 on anything older.
+
+### Linux (x86_64)
+
+Download the binary directly from a release:
+
+```sh
+tag=v0.2.0
+base="https://github.com/d-oit/scrim/releases/download/$tag"
+curl -fLO "$base/scrim-${tag#v}-linux-x86_64.tar.gz" \
+  && curl -fLO "$base/SHA256SUMS" \
+  && sha256sum -c SHA256SUMS \
+  && tar xzf "scrim-${tag#v}-linux-x86_64.tar.gz" \
+  && ./scrim --version
+```
 
 ### Nix (x86_64 Linux)
 
