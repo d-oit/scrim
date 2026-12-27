@@ -3,17 +3,12 @@ name: release
 on:
   push:
     tags: ['v*']
-  workflow_dispatch:
-    inputs:
-      tag:
-        description: Existing vX.Y.Z tag to verify and publish
-        required: true
 
 permissions:
   contents: read
 
 concurrency:
-  group: scrim-release-${{ inputs.tag || github.ref_name }}
+  group: scrim-release-${{ github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -28,15 +23,9 @@ jobs:
           fetch-depth: 0
       - name: Resolve tag and payload commit
         id: resolve
-        env:
-          INPUT_TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
-          if [ "${{ github.event_name }}" = workflow_dispatch ]; then
-            tag="$INPUT_TAG"
-          else
-            tag="$GITHUB_REF_NAME"
-          fi
+          tag="$GITHUB_REF_NAME"
           sha="$(git rev-parse "refs/tags/${tag}^{commit}")"
           printf 'tag=%s\nsha=%s\n' "$tag" "$sha" >> "$GITHUB_OUTPUT"
 
