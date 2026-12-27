@@ -6,6 +6,49 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use url::Url;
 
 pub const USER_AGENT: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) scrim/0.1 Safari/537.36";
+
+/// Hosts that serve a cookie-consent interstitial instead of the requested content.
+const CONSENT_HOSTS: &[&str] = &["consent.youtube.com", "consent.google.com"];
+
+/// Well-known consent cookie that skips the Google/YouTube interstitial for fresh sessions.
+const DEFAULT_CONSENT_COOKIE: &str = "SOCS=CAI";
+
+/// True when the URL hosts a Google/YouTube consent interstitial.
+fn is_consent_url(url: &Url) -> bool {
+    url.host_str()
+        .is_some_and(|h| CONSENT_HOSTS.contains(&h.to_ascii_lowercase().as_str()))
+}
+
+/// Consent cookies from `SCRIM_CONSENT_COOKIES`, or the well-known default.
+/// The variable holds `name=value` pairs separated by `; `, applied to every google.com and
+/// youtube.com subdomain so the interstitial is skipped before it is served.
+fn consent_cookies() -> Vec<(String, String)> {
+    let raw = std::env::var("SCRIM_CONSENT_COOKIES")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| DEFAULT_CONSENT_COOKIE.to_string());
+    raw.split(';')
+        .filter_map(|pair| {
+            let (name, value) = pair.trim().split_once('=')?;
+            let name = name.trim();
+            let value = value.trim();
+            (!name.is_empty()).then(|| (name.to_string(), value.to_string()))
+        })
+        .collect()
+}
+
+/// Set consent cookies for every Google/YouTube domain in the jar.
+fn apply_consent_cookies(jar: &mut Jar) {
+    let domains = [".youtube.com", ".google.com"];
+    for (name, value) in consent_cookies() {
+        for domain in domains {
+            let header = format!("{name}={value}; Domain={domain}; Path=/; Secure");
+            if let Ok(u) = Url::parse(&format!("https://{domain}/")) {
+                jar.set(&u, &header, false);
+            }
+        }
+    }
+}
 type ChunkCallback<'a> = Option<&'a mut dyn FnMut(&[u8])>;
 
 #[derive(Clone, Debug)]
@@ -567,6 +610,7 @@ impl Net {
         let mut method = method.to_ascii_uppercase();
         let mut body = body;
         let mut redirected = false;
+        let mut consent_applied = false;
         for _ in 0..20 {
             if url.scheme() == "data" {
                 return Ok(data_url(&url));
@@ -632,7 +676,21 @@ impl Net {
                     .find(|(k, _)| k.eq_ignore_ascii_case("location"))
                     .map(|(_, v)| v.clone())
                 {
-                    url = url.join(&loc).map_err(|e| e.to_string())?;
+                    let next = url.join(&loc).map_err(|e| e.to_string())?;
+                    // A redirect to a Google/YouTube consent interstitial: set consent cookies
+                    // and retry the original URL once instead of landing on the interstitial.
+                    if !consent_applied && is_consent_url(&next) {
+                        consent_applied = true;
+                        apply_consent_cookies(&mut self.jar.lock().unwrap());
+                        if std::env::var_os("SCRIM_NETLOG").is_some() {
+                            eprintln!(
+                                "[net] consent redirect to {}; retrying with consent cookies",
+                                next.host_str().unwrap_or("")
+                            );
+                        }
+                        continue;
+                    }
+                    url = next;
                     redirected = true;
                     if status == 303 || ((status == 301 || status == 302) && method == "POST") {
                         method = "GET".into();
@@ -939,5 +997,59 @@ mod tests {
         assert!(net
             .fetch("GET", &format!("http://{origin_addr}/"), &[], None)
             .is_err());
+    }
+
+    #[test]
+    fn apply_consent_cookies_sets_youtube_and_google() {
+        let net = Net::new();
+        {
+            let mut jar = net.jar.lock().unwrap();
+            apply_consent_cookies(&mut jar);
+        }
+        let jar = net.jar.lock().unwrap();
+        let yt = jar.header(
+            &Url::parse("https://www.youtube.com/@channel").unwrap(),
+            false,
+        );
+        assert!(
+            yt.contains("SOCS=CAI"),
+            "youtube.com should carry the consent cookie: {yt}"
+        );
+        let google = jar.header(&Url::parse("https://www.google.com/search").unwrap(), false);
+        assert!(
+            google.contains("SOCS=CAI"),
+            "google.com should carry the consent cookie: {google}"
+        );
+        let other = jar.header(&Url::parse("https://example.com/").unwrap(), false);
+        assert!(
+            !other.contains("SOCS"),
+            "unrelated hosts must not get the consent cookie: {other}"
+        );
+    }
+
+    #[test]
+    fn consent_cookies_env_overrides_default() {
+        std::env::set_var("SCRIM_CONSENT_COOKIES", "CONSENT=YES+cb");
+        let cookies = consent_cookies();
+        assert_eq!(cookies, vec![("CONSENT".to_string(), "YES+cb".to_string())]);
+        std::env::remove_var("SCRIM_CONSENT_COOKIES");
+        let default = consent_cookies();
+        assert_eq!(default, vec![("SOCS".to_string(), "CAI".to_string())]);
+    }
+
+    #[test]
+    fn is_consent_url_detects_google_youtube() {
+        assert!(is_consent_url(
+            &Url::parse("https://consent.youtube.com/ml").unwrap()
+        ));
+        assert!(is_consent_url(
+            &Url::parse("https://consent.google.com/m").unwrap()
+        ));
+        assert!(!is_consent_url(
+            &Url::parse("https://www.youtube.com/@channel").unwrap()
+        ));
+        assert!(!is_consent_url(
+            &Url::parse("https://example.com/").unwrap()
+        ));
     }
 }

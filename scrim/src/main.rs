@@ -222,7 +222,7 @@ FETCH OPTIONS
   --full-page          capture the whole scroll height instead of one viewport
 
 COMMANDS (serve and --session)
-  read    text | markdown | snapshot | links | html | url | cookies | search <heading> <keyword>
+  read    text | markdown | snapshot | links | html | url | cookies | search <heading> <keyword> | search <heading> --all
   act     click <loc> | fill <loc> <value> | select <loc> <value> | press <key> [loc] | scroll
   move    goto <url> | back | forward | reload
   script  eval <js> | wait <text> [timeout_ms]
@@ -254,6 +254,10 @@ ENVIRONMENT
   SCRIM_PROXY        send every request - documents, redirects, subresources, prefetches -
                      through this proxy, e.g. http://127.0.0.1:3128. A value scrim cannot parse
                      is a hard error and NO_PROXY is ignored; invalid conventional proxy variables are also fatal
+  SCRIM_CONSENT_COOKIES
+                     cookie pairs (e.g. SOCS=CAI; CONSENT=YES+cb) applied to google.com and
+                     youtube.com when a redirect to their consent interstitial is detected.
+                     Defaults to SOCS=CAI when unset.
 
 EXAMPLES
   scrim fetch https://example.com --dump markdown
@@ -265,6 +269,7 @@ EXAMPLES
   scrim --session /tmp/s fill 'label=Email' me@example.com
   scrim --session /tmp/s click 'role=button:Sign in'
   scrim --session /tmp/s search 'KOSTENLOS & OHNE LOGIN:LIVE-EVENTS VON MAGENTA SPORT' basketball
+  scrim --session /tmp/s search 'KOSTENLOS & OHNE LOGIN:LIVE-EVENTS VON MAGENTA SPORT' --all
   scrim --session /tmp/s text"
 );
 
