@@ -454,7 +454,7 @@
           else if (t === 'ul' || t === 'ol') { let i = 1; for (const li of c.children) if (li._local === 'li' && S.computed(li).display !== 'none') { const x = norm(inline(li)); if (x) out.push(prefix + (t === 'ol' ? i++ + '. ' : '- ') + x); } out.push(''); }
           else if (t === 'table') {
             const rows = S.descendants(c).filter((r) => r._local === 'tr' && r.closest('table') === c && S.isRendered(r));
-            rows.forEach((r, i) => { out.push('| ' + r.children.filter((x) => x._local === 'td' || x._local === 'th').map((x) => norm(inline(x)).replace(/\|/g, '\\|')).join(' | ') + ' |'); if (i === 0) out.push('|' + ' --- |'.repeat(r.children.length)); });
+            rows.forEach((r, i) => { out.push('| ' + r.children.filter((x) => x._local === 'td' || x._local === 'th').map((x) => norm(inline(x)).replace(/\\/g, '\\\\').replace(/\|/g, '\\|')).join(' | ') + ' |'); if (i === 0) out.push('|' + ' --- |'.repeat(r.children.length)); });
             out.push('');
           } else if (t === 'blockquote') block(c, prefix + '> ');
           else if (t === 'iframe' && c._frameIdx) out.push('\u0001F' + c._frameIdx + '\u0001');
