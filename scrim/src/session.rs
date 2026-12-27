@@ -67,7 +67,14 @@ fn request(args: &[String]) -> Result<Value, String> {
             None => json!({"cmd": "press", "key": a(1)?}),
         },
         "eval" => json!({"cmd": "eval", "js": a(1)?}),
-        "search" => json!({"cmd": "search", "heading": a(1)?, "keyword": a(2)?}),
+        "search" => {
+            let all = args.iter().skip(1).any(|a| a == "--all");
+            if all {
+                json!({"cmd": "search", "heading": a(1)?, "all": true})
+            } else {
+                json!({"cmd": "search", "heading": a(1)?, "keyword": a(2)?})
+            }
+        }
         "wait" => {
             json!({"cmd": "wait", "text": a(1)?, "timeout": args.get(2).and_then(|t| t.parse::<u64>().ok()).unwrap_or(5000)})
         }
@@ -264,6 +271,23 @@ mod tests {
     }
 
     #[test]
+    fn search_all_request() {
+        assert_eq!(
+            request(&[
+                "search".into(),
+                "KOSTENLOS & OHNE LOGIN:LIVE-EVENTS VON MAGENTA SPORT".into(),
+                "--all".into(),
+            ])
+            .unwrap(),
+            json!({
+                "cmd": "search",
+                "heading": "KOSTENLOS & OHNE LOGIN:LIVE-EVENTS VON MAGENTA SPORT",
+                "all": true,
+            }),
+        );
+    }
+
+    #[test]
     fn searches_dynamic_dom_section() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
@@ -317,5 +341,65 @@ mod tests {
             .as_str()
             .unwrap()
             .ends_with("/basketball"));
+    }
+
+    #[test]
+    fn searches_all_links_in_section() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        std::thread::spawn(move || {
+            let (mut sock, _) = listener.accept().unwrap();
+            let mut raw = Vec::new();
+            let mut b = [0u8; 1];
+            while !raw.ends_with(b"\r\n\r\n") {
+                if sock.read(&mut b).unwrap_or(0) == 0 {
+                    break;
+                }
+                raw.push(b[0]);
+            }
+            let body = r#"
+                <!doctype html>
+                <h2>KOSTENLOS &amp; OHNE LOGIN:LIVE-EVENTS VON MAGENTA SPORT</h2>
+                <a href="/basketball">Dubai Basketball - Panathinaikos</a>
+                <a href="/football">Barcelona - Real Madrid</a>
+                <a href="/hockey">Berlin - Munich</a>
+                <h2>Other sports</h2>
+                <a href="/basketball-next">Another basketball event</a>
+            "#;
+            let response = format!(
+                "HTTP/1.1 200 OK\r\ncontent-type: text/html\r\ncontent-length: {}\r\n\r\n{}",
+                body.len(),
+                body,
+            );
+            sock.write_all(response.as_bytes()).unwrap();
+            sock.flush().unwrap();
+        });
+
+        let mut session = Session::new();
+        crate::handle(
+            &mut session,
+            &json!({"cmd": "goto", "url": format!("http://{addr}/sport")}),
+        )
+        .unwrap();
+        let result = crate::handle(
+            &mut session,
+            &json!({
+                "cmd": "search",
+                "heading": "KOSTENLOS & OHNE LOGIN:LIVE-EVENTS VON MAGENTA SPORT",
+                "all": true,
+            }),
+        )
+        .unwrap();
+
+        let matches = result.as_array().unwrap();
+        assert_eq!(matches.len(), 3);
+        let hrefs: Vec<&str> = matches
+            .iter()
+            .map(|m| m["href"].as_str().unwrap())
+            .collect();
+        assert!(hrefs.iter().any(|h| h.ends_with("/basketball")));
+        assert!(hrefs.iter().any(|h| h.ends_with("/football")));
+        assert!(hrefs.iter().any(|h| h.ends_with("/hockey")));
+        assert!(!hrefs.iter().any(|h| h.ends_with("/basketball-next")));
     }
 }

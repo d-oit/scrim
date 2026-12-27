@@ -222,7 +222,7 @@ FETCH OPTIONS
   --full-page          capture the whole scroll height instead of one viewport
 
 COMMANDS (serve and --session)
-  read    text | markdown | snapshot | links | html | url | cookies | search <heading> <keyword>
+  read    text | markdown | snapshot | links | html | url | cookies | search <heading> <keyword> | search <heading> --all
   act     click <loc> | fill <loc> <value> | select <loc> <value> | press <key> [loc] | scroll
   move    goto <url> | back | forward | reload
   script  eval <js> | wait <text> [timeout_ms]
@@ -265,6 +265,7 @@ EXAMPLES
   scrim --session /tmp/s fill 'label=Email' me@example.com
   scrim --session /tmp/s click 'role=button:Sign in'
   scrim --session /tmp/s search 'KOSTENLOS & OHNE LOGIN:LIVE-EVENTS VON MAGENTA SPORT' basketball
+  scrim --session /tmp/s search 'KOSTENLOS & OHNE LOGIN:LIVE-EVENTS VON MAGENTA SPORT' --all
   scrim --session /tmp/s text"
 );
 

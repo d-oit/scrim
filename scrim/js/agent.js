@@ -352,8 +352,9 @@
     searchSection(reqJson) {
       const req = JSON.parse(reqJson);
       const headingText = norm(req.heading);
-      const keyword = norm(req.keyword).toLowerCase();
-      if (!headingText || !keyword) return '[]';
+      const all = req.all === true;
+      const keyword = all ? '' : norm(req.keyword).toLowerCase();
+      if (!headingText || (!all && !keyword)) return '[]';
       S.styleTree();
       const elements = Array.from(walkAll(doc));
       const headingIndex = elements.findIndex((el) => role(el) === 'heading' &&
@@ -372,7 +373,7 @@
         }
         if ((el._local === 'a' || el._local === 'area') && el.hasAttribute('href') && visible(el)) {
           const text = accName(el);
-          if (text.toLowerCase().includes(keyword)) {
+          if (all || text.toLowerCase().includes(keyword)) {
             out.push({ text, href: el.href });
           }
         }
