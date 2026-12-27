@@ -280,12 +280,9 @@ impl Session {
                             (url, status, format!("<pre>{}</pre>", escape(&text)), false)
                         }
                     }
-                    Err(e) => (
-                        target.clone(),
-                        0,
-                        format!("<p>Navigation failed: {}</p>", escape(&e)),
-                        false,
-                    ),
+                    // A transport failure is an error, not a page: it must reach the caller
+                    // (and the process exit code), never stdout as document content.
+                    Err(e) => return Err(e),
                 };
                 let streamed = parser.join().map_err(|_| "parser panicked".to_string());
                 let doc = if streamed_ok {
@@ -1023,4 +1020,34 @@ fn escape(s: &str) -> String {
     s.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A navigation that cannot reach the network must fail loudly: `navigate` returns the
+    /// transport error instead of rendering it as a page, so `scrim fetch` exits nonzero.
+    #[test]
+    fn navigation_failure_returns_an_error() {
+        // Reserve a port, then close it: connecting there is refused, with no network or DNS.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!(
+            "http://127.0.0.1:{}/",
+            listener.local_addr().unwrap().port()
+        );
+        drop(listener);
+
+        let mut s = Session::new();
+        let r = s.navigate(Nav {
+            url,
+            method: "GET".into(),
+            body: None,
+            content_type: None,
+            replace: false,
+            reload_index: None,
+        });
+        let e = r.err().expect("navigation to a refused port must fail");
+        assert!(!e.is_empty());
+    }
 }
