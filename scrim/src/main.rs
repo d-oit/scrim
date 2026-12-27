@@ -254,6 +254,10 @@ ENVIRONMENT
   SCRIM_PROXY        send every request - documents, redirects, subresources, prefetches -
                      through this proxy, e.g. http://127.0.0.1:3128. A value scrim cannot parse
                      is a hard error and NO_PROXY is ignored; invalid conventional proxy variables are also fatal
+  SCRIM_CONSENT_COOKIES
+                     cookie pairs (e.g. SOCS=CAI; CONSENT=YES+cb) applied to google.com and
+                     youtube.com when a redirect to their consent interstitial is detected.
+                     Defaults to SOCS=CAI when unset.
 
 EXAMPLES
   scrim fetch https://example.com --dump markdown

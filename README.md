@@ -138,6 +138,16 @@ scrim --session /tmp/s search \
 Locators: `role=button:Save`, `label=Email`, `text=Continue`, `css=.foo`, or a `ref` from the
 snapshot such as `e152`.
 
+### Consent interstitials
+
+When a page redirects to a Google or YouTube consent interstitial (`consent.youtube.com`,
+`consent.google.com`), scrim automatically applies consent cookies and retries the original URL
+once. The default cookie is `SOCS=CAI`. Override it with `SCRIM_CONSENT_COOKIES`:
+
+```sh
+SCRIM_CONSENT_COOKIES="SOCS=CAI; CONSENT=YES+cb" scrim fetch https://www.youtube.com/@EuroLeague
+```
+
 ### Proxies
 
 Every request — the document, each redirect, every subresource and every prefetch — goes through
