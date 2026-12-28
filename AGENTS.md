@@ -33,7 +33,7 @@
 4. **Verify**
    - Format Rust: `cargo fmt --manifest-path scrim/Cargo.toml -- --check`
    - Build and test: `cargo test --locked --manifest-path scrim/Cargo.toml`
-   - Platform smoke: use the existing build workflow commands for macOS and Nix when available.
+   - Platform smoke: use the existing Nix workflow commands (`nix.yml`) when available.
    - Workflow changes: run `actionlint` and `yamllint` when installed.
    - Confirm `git status --short` and report exactly what ran.
 
@@ -53,7 +53,7 @@
 - `.agents/skills/skill-creator/SKILL.md`: scaffold and maintain repository skills.
 - `.agents/skills/skill-eval/SKILL.md`: hermetically evaluate repository skills.
 - `.agents/skills/rust-browser-engine/SKILL.md`: DOM/CSS, JavaScript engines, sessions, network, and rendering.
-- `.agents/skills/scrim-smoke-test/SKILL.md`: local-page browser and macOS arm64 smoke checks.
+- `.agents/skills/scrim-smoke-test/SKILL.md`: local-page browser and Linux smoke checks.
 - `.agents/skills/nix-package/SKILL.md`: flake evaluation and Nix package maintenance.
 - `.agents/skills/github-actions-workflow/SKILL.md`: build, release, permissions, and workflow security.
 - `.agents/skills/cargo-dependency-update/SKILL.md`: Cargo manifest, lockfile, and native dependency updates.

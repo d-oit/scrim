@@ -8,8 +8,7 @@ license: MIT
 
 # Release
 
-Scrim releases are Cargo manifest releases with macOS Apple Silicon and x86_64
-Linux/Nix artifacts.
+Scrim releases are Cargo manifest releases with x86_64 Linux/Nix artifacts.
 
 ## Derive
 
@@ -30,6 +29,8 @@ subjects since that tag.
 - Use `!` or `BREAKING CHANGE:` for major.
 - Open a `release/vX.Y.Z` branch and PR instead of pushing a bump to `main`.
 - Update Cargo manifest and lockfile, then verify the exact tag matches both.
+- When `scrim/Cargo.lock` changes, update `cargoHash` in `nix/package.nix`; CI reports the
+  new hash on a fixed-output mismatch.
 
 ## Publish
 
@@ -38,7 +39,7 @@ Release jobs must prove:
 1. The payload commit matches the resolved SHA.
 2. `git status --porcelain` is empty.
 3. `v<manifest version>` equals the tag.
-4. The macOS binary is arm64 and passes the smoke test.
+4. The Linux binary is x86-64 and passes the smoke test.
 5. The Nix package builds and reports `--version`.
 6. `SHA256SUMS` is generated inside the asset directory so entries are bare
    filenames, and every published asset is listed and verified before publication.

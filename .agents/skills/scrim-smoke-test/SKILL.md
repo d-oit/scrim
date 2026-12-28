@@ -3,7 +3,7 @@ name: scrim-smoke-test
 description: >
   Build and exercise Scrim with a local HTTP page. Use for smoke tests,
   visible-text recall, hidden-content filtering, JavaScript execution,
-  eval behavior, sessions, or macOS arm64 binary validation.
+  eval behavior, sessions, or Linux x86_64 binary validation.
 license: MIT
 compatibility: Requires Cargo, Python 3, curl, and platform-specific tools.
 ---
@@ -17,20 +17,18 @@ compatibility: Requires Cargo, Python 3, curl, and platform-specific tools.
 3. Verify visible text, JavaScript-inserted text, and hidden text exclusion.
 4. Verify eval success and eval-failure exit codes.
 5. Verify session persistence when a session change is involved.
-6. On macOS, verify the release binary is arm64.
+6. On Linux, verify the release binary is x86-64.
 
 ```sh
 cargo build --release --locked --manifest-path scrim/Cargo.toml
 python3 nix/smoke.py scrim/target/release/scrim
 ```
 
-For a macOS arm64 package:
+For a Linux x86_64 package:
 
 ```sh
-MACOSX_DEPLOYMENT_TARGET=14.0 \
-  cargo build --release --locked --manifest-path scrim/Cargo.toml
-file scrim/target/release/scrim
-lipo -archs scrim/target/release/scrim
+cargo build --release --locked --manifest-path scrim/Cargo.toml
+file scrim/target/release/scrim | grep -q 'x86-64'
 ```
 
 ## Assertions
