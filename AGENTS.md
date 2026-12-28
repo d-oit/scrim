@@ -42,7 +42,7 @@
 - `.github/workflows/auto-release.yml` derives semver from conventional commits since the latest `v*` tag.
 - A breaking commit increments major, `feat` increments minor, and `fix` or `perf` increments patch.
 - A release proposal opens only after the main-branch gate is green and at least three release-worthy commits exist, unless a maintainer forces it.
-- Release bumps update `scrim/Cargo.toml`, `scrim/Cargo.lock`, and the curated release notes, but do not push directly to `main`.
+- Release bumps update `scrim/Cargo.toml` and `scrim/Cargo.lock`, but do not push directly to `main`. Release notes are auto-generated on the GitHub Release (`--generate-notes` in `scripts/publish_release.sh`).
 - `.github/workflows/release.yml` builds from an exact commit, requires a clean tree and matching manifest/tag versions, creates immutable release assets, and publishes after preflight.
 - Never repair a red `main` failure by pushing a guessed fix directly; propose it in a PR.
 
