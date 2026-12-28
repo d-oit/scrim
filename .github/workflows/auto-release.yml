@@ -2,7 +2,7 @@ name: prepare release
 
 on:
   workflow_run:
-    workflows: [build]
+    workflows: [Nix]
     types: [completed]
     branches: [main]
   workflow_dispatch:
@@ -41,7 +41,7 @@ jobs:
           actual="$(git ls-remote origin refs/heads/main | awk 'NF {print $1}')"
           test "$actual" = "$EXPECTED_SHA"
           if [ "${{ github.event_name }}" = workflow_dispatch ]; then
-            green="$(gh run list --workflow build.yml --commit "$EXPECTED_SHA" --limit 20 \
+            green="$(gh run list --workflow nix.yml --commit "$EXPECTED_SHA" --limit 20 \
               --json conclusion --jq 'any(.[]; .conclusion == "success")')"
             test "$green" = true
           fi
