@@ -48,37 +48,12 @@ a hundred pixels.
 
 ## Install
 
-### macOS (Apple Silicon)
-
-```sh
-brew install strelov1/scrim/scrim
-```
-
-Or download the binary directly. The currently published v0.1.1 binary release is maintained
-in the upstream repository:
-
-```sh
-tag=v0.1.1
-base="https://github.com/strelov1/scrim/releases/download/$tag"
-curl -fLO "$base/scrim-${tag#v}-macos-arm64.tar.gz" \
-  && curl -fLO "$base/SHA256SUMS" \
-  && { if command -v sha256sum >/dev/null 2>&1; then sha256sum -c SHA256SUMS; else shasum -a 256 -c SHA256SUMS; fi; } \
-  && tar xzf "scrim-${tag#v}-macos-arm64.tar.gz" \
-  && ./scrim --version
-```
-
-Upstream release: [strelov1/scrim v0.1.1](https://github.com/strelov1/scrim/releases/tag/v0.1.1).
-New releases from this repository will be published here after its release workflow succeeds.
-
-macOS 14 or newer on Apple Silicon; the bundled V8 is built with chained fixups and will not link
-on anything older.
-
 ### Linux (x86_64)
 
 Download the binary directly from a release:
 
 ```sh
-tag=v0.2.0
+tag=v0.3.1
 base="https://github.com/d-oit/scrim/releases/download/$tag"
 curl -fLO "$base/scrim-${tag#v}-linux-x86_64.tar.gz" \
   && curl -fLO "$base/SHA256SUMS" \
@@ -170,10 +145,10 @@ connections and permits access only to the policy-enforcing proxy.
 
 ## Build
 
-Needs a Rust toolchain. On macOS the prebuilt V8 archive requires a 14.0 deployment target:
+Needs a Rust toolchain:
 
 ```sh
-MACOSX_DEPLOYMENT_TARGET=14.0 cargo build --release --manifest-path scrim/Cargo.toml
+cargo build --release --manifest-path scrim/Cargo.toml
 ```
 
 `./cargo.sh build --release --manifest-path scrim/Cargo.toml` uses a repo-local

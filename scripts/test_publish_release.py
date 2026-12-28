@@ -65,9 +65,9 @@ def make_dist(root, corrupt=False, extra_asset=False):
     if dist.exists():
         shutil.rmtree(dist)
     dist.mkdir()
-    archive = "scrim-0.1.1-macos-arm64.tar.gz"
+    archive = "scrim-0.1.1-linux-x86_64.tar.gz"
     (dist / archive).write_bytes(b"scrim payload\n")
-    sums = run(["shasum", "-a", "256", archive], dist).stdout
+    sums = run(["sha256sum", archive], dist).stdout
     (dist / "SHA256SUMS").write_text(sums)
     if corrupt:
         (dist / archive).write_bytes(b"tampered payload\n")

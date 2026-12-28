@@ -27,9 +27,9 @@ If it reports a dirty or diverged checkout, stop and preserve existing work.
 3. Run the smallest relevant sensor:
    - Rust format: `cargo fmt --manifest-path scrim/Cargo.toml -- --check`
    - Rust tests: `cargo test --locked --manifest-path scrim/Cargo.toml`
-   - macOS release build: `cargo build --release --manifest-path scrim/Cargo.toml`
+   - Linux release build: `cargo build --release --manifest-path scrim/Cargo.toml`
    - Nix build: `nix build -L --no-update-lock-file .#scrim`
-   - Workflow syntax: `actionlint` and `yamllint -c .yamllint.yml .github/workflows`
+   - Workflow syntax: `actionlint` and `yamllint .github/workflows`
 4. Read the full failure, fix the root cause, and rerun the same sensor.
 5. Re-run after unrelated changes only when the affected surface could change.
 

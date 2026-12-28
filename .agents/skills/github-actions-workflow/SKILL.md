@@ -24,10 +24,10 @@ compatibility: Requires GitHub Actions knowledge and actionlint where available.
 
 ## Workflow types
 
-- `build.yml`: macOS arm64 build, smoke test, package checksum, and artifacts.
 - `nix.yml`: Linux flake evaluation and packaged CLI install check.
 - `auto-release.yml`: derive and propose releases from green main.
-- `release.yml`: preflight, build, tag, and publish immutable assets.
+- `release.yml`: preflight, Linux x86_64 build and smoke test, Nix package build, tag, and
+  publish immutable assets.
 
 ## Validation
 
