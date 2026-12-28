@@ -47,7 +47,9 @@ Release jobs must prove:
    (`scripts/publish_release.sh`), and its peeled commit still equals the
    resolved SHA; missing, moved, or unresolved tags abort the release.
 
-The GitHub Release is created only after those checks pass.
+The GitHub Release is created only after those checks pass. Release notes are
+auto-generated on the GitHub Release via `--generate-notes` in
+`scripts/publish_release.sh`; no curated notes file is maintained.
 
 Residual race: a tag can still move between the re-resolution and release
 creation. Configure a repository ruleset targeting `v*` (Settings > Rules >
