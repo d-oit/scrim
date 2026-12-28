@@ -30,7 +30,7 @@ rustPlatform.buildRustPackage {
   sourceRoot = "source/scrim";
 
   # Cargo.lock has both a registry and a Git copy of debug_timer 0.1.3.
-  cargoHash = "sha256-gW+LMO7UM+cIHpCVl7SulWSDpI3rSdsYPK4+39ya2Kk=";
+  cargoHash = "sha256-AYytV2RYETLT2Y1gTmTWyLvHa7svpdgw/DhQHfMCHP0=";
   # The v8 build script reads this local archive inside the sandbox.
   env.RUSTY_V8_ARCHIVE = v8Archive;
 
