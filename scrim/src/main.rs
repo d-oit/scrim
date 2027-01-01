@@ -258,6 +258,9 @@ ENVIRONMENT
                      cookie pairs (e.g. SOCS=CAI; CONSENT=YES+cb) applied to google.com and
                      youtube.com when a redirect to their consent interstitial is detected.
                      Defaults to SOCS=CAI when unset.
+  SCRIM_NO_CONSENT_RETRY=1
+                     follow Google/YouTube consent redirects without applying consent cookies
+                     and without retrying the original URL.
 
 EXAMPLES
   scrim fetch https://example.com --dump markdown

@@ -13,6 +13,14 @@ const CONSENT_HOSTS: &[&str] = &["consent.youtube.com", "consent.google.com"];
 /// Well-known consent cookie that skips the Google/YouTube interstitial for fresh sessions.
 const DEFAULT_CONSENT_COOKIE: &str = "SOCS=CAI";
 
+/// True unless `SCRIM_NO_CONSENT_RETRY=1`. When disabled, a consent-host redirect is
+/// followed like any other redirect and no consent cookies are applied.
+fn consent_retry_enabled() -> bool {
+    std::env::var("SCRIM_NO_CONSENT_RETRY")
+        .map(|value| value.trim() != "1")
+        .unwrap_or(true)
+}
+
 /// True when the URL hosts a Google/YouTube consent interstitial.
 fn is_consent_url(url: &Url) -> bool {
     url.host_str()
@@ -399,6 +407,8 @@ pub struct Net {
     /// Plain-GET subresources (not documents) this session received, for screenshots: they paint
     /// with the stylesheets and images the page already loaded instead of downloading them again.
     recent: Arc<Mutex<Recent>>,
+    /// Whether a redirect to a consent host applies cookies and retries the original URL once.
+    consent_retry: bool,
 }
 
 #[derive(Default)]
@@ -427,6 +437,7 @@ impl Net {
             recorder: None,
             prefetched: Arc::new(Mutex::new(HashMap::new())),
             recent: Default::default(),
+            consent_retry: consent_retry_enabled(),
         }
     }
 
@@ -679,7 +690,7 @@ impl Net {
                     let next = url.join(&loc).map_err(|e| e.to_string())?;
                     // A redirect to a Google/YouTube consent interstitial: set consent cookies
                     // and retry the original URL once instead of landing on the interstitial.
-                    if !consent_applied && is_consent_url(&next) {
+                    if !consent_applied && self.consent_retry && is_consent_url(&next) {
                         consent_applied = true;
                         apply_consent_cookies(&mut self.jar.lock().unwrap());
                         if std::env::var_os("SCRIM_NETLOG").is_some() {
@@ -803,6 +814,10 @@ mod tests {
     use super::*;
     use std::io::{Read, Write};
     use std::net::TcpListener;
+
+    /// Environment variables are process-wide, so tests that read or change them must not run
+    /// concurrently with each other.
+    static ENV_LOCK: Mutex<()> = Mutex::new(());
 
     /// Read a request head (request line and headers) one byte at a time: nothing past the blank
     /// line may be buffered, because the bytes after it are the tunnel's payload.
@@ -1001,6 +1016,7 @@ mod tests {
 
     #[test]
     fn apply_consent_cookies_sets_youtube_and_google() {
+        let _env = ENV_LOCK.lock().unwrap();
         let net = Net::new();
         {
             let mut jar = net.jar.lock().unwrap();
@@ -1027,8 +1043,145 @@ mod tests {
         );
     }
 
+    /// An origin whose first request redirects to a consent host and whose second request
+    /// succeeds. `expected` controls how many requests the server waits for.
+    fn consent_redirect_origin(expected: usize) -> (String, Arc<std::sync::atomic::AtomicUsize>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap().to_string();
+        let hits = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counter = hits.clone();
+        std::thread::spawn(move || {
+            for _ in 0..expected {
+                let (mut sock, _) = listener.accept().unwrap();
+                let _ = read_head(&mut sock);
+                let n = counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+                let response = if n == 1 {
+                    "HTTP/1.1 302 Found\r\nlocation: http://consent.youtube.com/ml\r\ncontent-length: 0\r\nconnection: close\r\n\r\n".to_string()
+                } else {
+                    let body = "retried";
+                    format!("HTTP/1.1 200 OK\r\ncontent-type: text/plain\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len())
+                };
+                let _ = sock.write_all(response.as_bytes());
+                let _ = sock.flush();
+            }
+        });
+        (addr, hits)
+    }
+
+    /// A proxy that tunnels the first CONNECT to `origin_addr`, then records the next CONNECT
+    /// and closes its tunnel. That keeps a consent-host redirect off the real network.
+    fn proxy_denying_next_connect(
+        origin_addr: String,
+    ) -> (String, std::sync::mpsc::Receiver<Vec<String>>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap().to_string();
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let (mut client, _) = listener.accept().unwrap();
+            let head = read_head(&mut client);
+            let _ = tx.send(head);
+            let mut upstream = std::net::TcpStream::connect(&origin_addr).unwrap();
+            let _ = client.write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n");
+            let _ = client.flush();
+            splice(&mut client, &mut upstream);
+            let (mut client, _) = listener.accept().unwrap();
+            let head = read_head(&mut client);
+            let _ = tx.send(head);
+            let _ = client.write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n");
+            let _ = client.flush();
+        });
+        (addr, rx)
+    }
+
+    #[test]
+    fn consent_redirect_retries_once_by_default() {
+        let _env = ENV_LOCK.lock().unwrap();
+        let (origin_addr, hits) = consent_redirect_origin(2);
+        let net = Net::with_proxy(None);
+        let response = net
+            .fetch("GET", &format!("http://{origin_addr}/start"), &[], None)
+            .unwrap();
+        assert_eq!(response.status, 200);
+        assert_eq!(response.text(), "retried");
+        assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 2);
+        let youtube = Url::parse("https://www.youtube.com/").unwrap();
+        assert!(net
+            .jar
+            .lock()
+            .unwrap()
+            .header(&youtube, false)
+            .contains("SOCS=CAI"));
+    }
+
+    #[test]
+    fn consent_redirect_no_retry_switch_follows_redirect() {
+        let _env = ENV_LOCK.lock().unwrap();
+        std::env::set_var("SCRIM_NO_CONSENT_RETRY", "1");
+        let (origin_addr, hits) = consent_redirect_origin(1);
+        let (proxy_addr, seen_connect) = proxy_denying_next_connect(origin_addr.clone());
+        let net = Net::with_proxy(Some(
+            ureq::Proxy::new(&format!("http://{proxy_addr}")).unwrap(),
+        ));
+        let result = net.fetch("GET", &format!("http://{origin_addr}/start"), &[], None);
+        std::env::remove_var("SCRIM_NO_CONSENT_RETRY");
+        assert!(
+            result.is_err(),
+            "the redirect should follow to the closed consent-host tunnel"
+        );
+        assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 1);
+        assert_eq!(
+            seen_connect.recv().unwrap()[0],
+            format!("CONNECT {origin_addr} HTTP/1.1")
+        );
+        assert_eq!(
+            seen_connect.recv().unwrap()[0],
+            "CONNECT consent.youtube.com:80 HTTP/1.1"
+        );
+        let youtube = Url::parse("https://www.youtube.com/").unwrap();
+        let cookie = net.jar.lock().unwrap().header(&youtube, false);
+        assert!(
+            !cookie.contains("SOCS"),
+            "consent cookies must not be applied: {cookie}"
+        );
+    }
+
+    #[test]
+    fn no_consent_retry_env_disables_switch() {
+        let _env = ENV_LOCK.lock().unwrap();
+        std::env::remove_var("SCRIM_NO_CONSENT_RETRY");
+        assert!(consent_retry_enabled());
+        assert!(Net::new().consent_retry);
+        assert!(Net::with_proxy(None).consent_retry);
+        for value in ["0", "", "  ", "true"] {
+            std::env::set_var("SCRIM_NO_CONSENT_RETRY", value);
+            assert!(
+                consent_retry_enabled(),
+                "SCRIM_NO_CONSENT_RETRY={value:?} must keep the retry enabled"
+            );
+            assert!(
+                Net::new().consent_retry,
+                "SCRIM_NO_CONSENT_RETRY={value:?} must keep Net::new retry enabled"
+            );
+            assert!(
+                Net::with_proxy(None).consent_retry,
+                "SCRIM_NO_CONSENT_RETRY={value:?} must keep with_proxy retry enabled"
+            );
+        }
+        for value in ["1", " 1 "] {
+            std::env::set_var("SCRIM_NO_CONSENT_RETRY", value);
+            assert!(
+                !consent_retry_enabled(),
+                "SCRIM_NO_CONSENT_RETRY={value:?} must disable the retry"
+            );
+            assert!(!Net::new().consent_retry);
+            assert!(!Net::with_proxy(None).consent_retry);
+        }
+        std::env::remove_var("SCRIM_NO_CONSENT_RETRY");
+    }
+
     #[test]
     fn consent_cookies_env_overrides_default() {
+        let _env = ENV_LOCK.lock().unwrap();
         std::env::set_var("SCRIM_CONSENT_COOKIES", "CONSENT=YES+cb");
         let cookies = consent_cookies();
         assert_eq!(cookies, vec![("CONSENT".to_string(), "YES+cb".to_string())]);
