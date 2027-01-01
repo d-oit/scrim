@@ -13,10 +13,12 @@ const CONSENT_HOSTS: &[&str] = &["consent.youtube.com", "consent.google.com"];
 /// Well-known consent cookie that skips the Google/YouTube interstitial for fresh sessions.
 const DEFAULT_CONSENT_COOKIE: &str = "SOCS=CAI";
 
-/// True unless `SCRIM_NO_CONSENT_RETRY` is set. When disabled, a consent-host redirect is
+/// True unless `SCRIM_NO_CONSENT_RETRY=1`. When disabled, a consent-host redirect is
 /// followed like any other redirect and no consent cookies are applied.
 fn consent_retry_enabled() -> bool {
-    std::env::var_os("SCRIM_NO_CONSENT_RETRY").is_none()
+    std::env::var("SCRIM_NO_CONSENT_RETRY")
+        .map(|value| value.trim() != "1")
+        .unwrap_or(true)
 }
 
 /// True when the URL hosts a Google/YouTube consent interstitial.
@@ -420,9 +422,7 @@ const RECENT_BYTES: usize = 64 << 20;
 impl Net {
     /// A direct session, or a proxied one when the environment asks for it (see `SCRIM_PROXY`).
     pub fn new() -> Net {
-        let mut net = Net::with_proxy(PROXY.clone());
-        net.consent_retry = consent_retry_enabled();
-        net
+        Net::with_proxy(PROXY.clone())
     }
 
     /// A session that sends every request — the document, each redirect, every subresource and
@@ -437,7 +437,7 @@ impl Net {
             recorder: None,
             prefetched: Arc::new(Mutex::new(HashMap::new())),
             recent: Default::default(),
-            consent_retry: true,
+            consent_retry: consent_retry_enabled(),
         }
     }
 
@@ -1115,13 +1115,15 @@ mod tests {
 
     #[test]
     fn consent_redirect_no_retry_switch_follows_redirect() {
+        let _env = ENV_LOCK.lock().unwrap();
+        std::env::set_var("SCRIM_NO_CONSENT_RETRY", "1");
         let (origin_addr, hits) = consent_redirect_origin(1);
         let (proxy_addr, seen_connect) = proxy_denying_next_connect(origin_addr.clone());
-        let mut net = Net::with_proxy(Some(
+        let net = Net::with_proxy(Some(
             ureq::Proxy::new(&format!("http://{proxy_addr}")).unwrap(),
         ));
-        net.consent_retry = false;
         let result = net.fetch("GET", &format!("http://{origin_addr}/start"), &[], None);
+        std::env::remove_var("SCRIM_NO_CONSENT_RETRY");
         assert!(
             result.is_err(),
             "the redirect should follow to the closed consent-host tunnel"
@@ -1149,9 +1151,31 @@ mod tests {
         std::env::remove_var("SCRIM_NO_CONSENT_RETRY");
         assert!(consent_retry_enabled());
         assert!(Net::new().consent_retry);
-        std::env::set_var("SCRIM_NO_CONSENT_RETRY", "1");
-        assert!(!consent_retry_enabled());
-        assert!(!Net::new().consent_retry);
+        assert!(Net::with_proxy(None).consent_retry);
+        for value in ["0", "", "  ", "true"] {
+            std::env::set_var("SCRIM_NO_CONSENT_RETRY", value);
+            assert!(
+                consent_retry_enabled(),
+                "SCRIM_NO_CONSENT_RETRY={value:?} must keep the retry enabled"
+            );
+            assert!(
+                Net::new().consent_retry,
+                "SCRIM_NO_CONSENT_RETRY={value:?} must keep Net::new retry enabled"
+            );
+            assert!(
+                Net::with_proxy(None).consent_retry,
+                "SCRIM_NO_CONSENT_RETRY={value:?} must keep with_proxy retry enabled"
+            );
+        }
+        for value in ["1", " 1 "] {
+            std::env::set_var("SCRIM_NO_CONSENT_RETRY", value);
+            assert!(
+                !consent_retry_enabled(),
+                "SCRIM_NO_CONSENT_RETRY={value:?} must disable the retry"
+            );
+            assert!(!Net::new().consent_retry);
+            assert!(!Net::with_proxy(None).consent_retry);
+        }
         std::env::remove_var("SCRIM_NO_CONSENT_RETRY");
     }
 
