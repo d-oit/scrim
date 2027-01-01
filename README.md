@@ -89,7 +89,7 @@ scrim --session DIR <command> [args]  # stateless: one process per call, no daem
 ```
 
 Commands in `serve` and `--session`: `goto` `click` `fill` `select` `press` `scroll` `back`
-`forward` `reload` `eval` `wait` `search` `text` `markdown` `snapshot` `links` ``tml` `url` `cookies`.
+`forward` `reload` `eval` `wait` `search` `text` `markdown` `snapshot` `links` `html` `url` `cookies`.
 
 Elements are addressed the way an agent sees them in a snapshot, not by brittle CSS:
 
