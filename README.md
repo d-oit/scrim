@@ -89,7 +89,7 @@ scrim --session DIR <command> [args]  # stateless: one process per call, no daem
 ```
 
 Commands in `serve` and `--session`: `goto` `click` `fill` `select` `press` `scroll` `back`
-`forward` `reload` `eval` `wait` `search` `text` `markdown` `snapshot` `links` `html` `url` `cookies`.
+`forward` `reload` `eval` `wait` `search` `text` `markdown` `snapshot` `links` ``tml` `url` `cookies`.
 
 Elements are addressed the way an agent sees them in a snapshot, not by brittle CSS:
 
@@ -122,6 +122,9 @@ once. The default cookie is `SOCS=CAI`. Override it with `SCRIM_CONSENT_COOKIES`
 ```sh
 SCRIM_CONSENT_COOKIES="SOCS=CAI; CONSENT=YES+cb" scrim fetch https://www.youtube.com/@EuroLeague
 ```
+
+Set `SCRIM_NO_CONSENT_RETRY=1` to disable the retry. scrim then follows the redirect to the
+consent interstitial like any other redirect and does not apply consent cookies.
 
 ### Proxies
 
